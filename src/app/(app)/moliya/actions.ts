@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
 import { parseEntries } from "@/lib/ai";
-import { addRecurring, createProject, deleteTransaction, getProjects, removeRecurring, repayDebt, saveEntry, setCategoryLimit, setSetting } from "@/lib/finance";
+import { addExistingDebt, addRecurring, createProject, deleteTransaction, getProjects, removeRecurring, repayDebt, saveEntry, setCategoryLimit, setSetting } from "@/lib/finance";
 import { parseAmount } from "@/lib/money";
 import type { ParsedEntry } from "@/lib/types";
 import { EXPENSE_CATEGORIES } from "@/lib/types";
@@ -40,6 +40,12 @@ export async function debtAction(_prev: ActionResult | null, fd: FormData): Prom
   const amount = parseAmount(String(fd.get("amount") ?? ""));
   const due = String(fd.get("due") ?? "") || null;
   if (!party || !amount) return { ok: false, message: "Kim va summani kiriting" };
+  if (String(fd.get("kind")) === "existing") {
+    await addExistingDebt(dir === "lent" ? "lent" : "borrowed", party, amount, due);
+    revalidatePath("/moliya");
+    revalidatePath("/");
+    return { ok: true, message: "Eski qarz qo'shildi (balans o'zgarmadi)" };
+  }
   await saveEntry({ kind: dir === "lent" ? "loan_out" : "loan_in", amount, category: null, project: null, party, note: null, due, occurredOn: null }, "web");
   revalidatePath("/moliya");
   return { ok: true, message: "Qo'shildi" };

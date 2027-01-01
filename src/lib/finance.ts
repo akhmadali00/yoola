@@ -171,3 +171,8 @@ export async function addRecurring(title: string, amount: number, day: number): 
 export async function removeRecurring(id: string): Promise<void> {
   must(await db().from("recurring_payments").delete().eq("id", id));
 }
+
+/** Avvaldan mavjud qarz: qarz qatori yaratiladi, lekin balansga ta'sir qiladigan pul harakati yozilmaydi. */
+export async function addExistingDebt(direction: "borrowed" | "lent", party: string, amount: number, due: string | null): Promise<void> {
+  must(await db().from("debts").insert({ direction, party: party.trim(), principal: amount, due_date: due }));
+}
