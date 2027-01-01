@@ -12,6 +12,17 @@ test("parseAmount", () => {
   assert.equal(parseAmount("2,5 mln"), 2500000);
   assert.equal(parseAmount("3000"), 3000);
   assert.equal(parseAmount("salom"), null);
+  assert.equal(parseAmount("1 145 000"), 1145000);
+  assert.equal(parseAmount("1.145.000"), 1145000);
+  assert.equal(parseAmount("2 500 000 so'm"), 2500000);
+  assert.equal(parseAmount("50 ming"), 50000);
+  assert.equal(parseAmount("12 ming 500"), 12000);
+});
+test("parseAmount valyutani rad etadi", () => {
+  assert.equal(parseAmount("$10"), null);
+  assert.equal(parseAmount("10$"), null);
+  assert.equal(parseAmount("10 usd"), null);
+  assert.equal(parseAmount("15 dollar"), null);
 });
 test("Toshkent kun boshi", () => {
   // 2027-01-01 02:00 Toshkent = 2026-12-31 21:00 UTC; kun boshi 2026-12-31 19:00 UTC

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
 import { parseEntries } from "@/lib/ai";
 import { addExistingDebt, addSubscription, correctBalances, createProject, deleteDebt, deleteTransaction, getProjects, removeSubscription, repayDebt, saveEntry, setCategoryLimit, setSetting, updateSubscription } from "@/lib/finance";
-import { parseAmount } from "@/lib/money";
+import { hasCurrency, parseAmount } from "@/lib/money";
 import type { Account, ParsedEntry } from "@/lib/types";
 import { EXPENSE_CATEGORIES } from "@/lib/types";
 
@@ -64,7 +64,9 @@ export async function repayAction(fd: FormData): Promise<void> {
 
 export async function limitAction(fd: FormData): Promise<void> {
   await requireSession();
-  const v = parseAmount(String(fd.get("limit") ?? "")) ?? 0;
+  const rawLimit = String(fd.get("limit") ?? "").trim();
+  const v = rawLimit === "0" ? 0 : parseAmount(rawLimit);
+  if (v === null) return;
   const cat = String(fd.get("category"));
   if (cat === "__monthly") await setSetting("monthly_limit", v);
   else if ((EXPENSE_CATEGORIES as readonly string[]).includes(cat)) await setCategoryLimit(cat, v);
@@ -87,27 +89,42 @@ export async function balancesAction(fd: FormData): Promise<void> {
   revalidatePath("/");
 }
 
-function subFields(fd: FormData) {
+const SUB_ERR = "Nomi, summa (so'mda, masalan 50 ming yoki 120000) va oyning kunini (1–31) to'g'ri kiriting";
+
+function subFields(fd: FormData): { title: string; amount: number; day: number } | { error: string } {
   const title = String(fd.get("title") ?? "").trim();
-  const amount = parseAmount(String(fd.get("amount") ?? ""));
+  const rawAmount = String(fd.get("amount") ?? "");
+  if (hasCurrency(rawAmount)) return { error: "Summani so'mda kiriting (dollar hozircha qo'llab-quvvatlanmaydi). Masalan: 120000 yoki 120 ming" };
+  const amount = parseAmount(rawAmount);
   const day = Number(fd.get("day"));
-  return title && amount && Number.isInteger(day) && day >= 1 && day <= 31 ? { title, amount, day } : null;
+  if (!title || !amount || !Number.isInteger(day) || day < 1 || day > 31) return { error: SUB_ERR };
+  return { title, amount, day };
 }
 
-export async function subscriptionAddAction(fd: FormData): Promise<void> {
+export async function subscriptionAddAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   await requireSession();
   const f = subFields(fd);
-  if (!f) return;
-  await addSubscription(f.title, f.amount, f.day);
+  if ("error" in f) return { ok: false, message: f.error };
+  try {
+    await addSubscription(f.title, f.amount, f.day);
+  } catch {
+    return { ok: false, message: "Saqlab bo'lmadi, summa juda katta yoki baza javob bermadi" };
+  }
   revalidatePath("/moliya");
+  return { ok: true, message: "Qo'shildi" };
 }
 
-export async function subscriptionUpdateAction(fd: FormData): Promise<void> {
+export async function subscriptionUpdateAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   await requireSession();
   const f = subFields(fd);
-  if (!f) return;
-  await updateSubscription(String(fd.get("id")), { title: f.title, amount: f.amount, day_of_month: f.day });
+  if ("error" in f) return { ok: false, message: f.error };
+  try {
+    await updateSubscription(String(fd.get("id")), { title: f.title, amount: f.amount, day_of_month: f.day });
+  } catch {
+    return { ok: false, message: "Saqlab bo'lmadi" };
+  }
   revalidatePath("/moliya");
+  return { ok: true, message: "Saqlandi" };
 }
 
 export async function subscriptionToggleAction(fd: FormData): Promise<void> {

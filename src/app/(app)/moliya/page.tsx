@@ -6,7 +6,8 @@ import { fmt } from "@/lib/money";
 import { ACCOUNT_LABEL, EXPENSE_CATEGORIES, KIND_LABEL } from "@/lib/types";
 import { nextDue } from "@/lib/subscriptions";
 import { shortDate } from "@/lib/tz";
-import { balancesAction, deleteDebtAction, deleteTxAction, limitAction, projectAction, repayAction, subscriptionAddAction, subscriptionRemoveAction, subscriptionToggleAction, subscriptionUpdateAction } from "./actions";
+import { balancesAction, deleteDebtAction, deleteTxAction, limitAction, projectAction, repayAction, subscriptionRemoveAction, subscriptionToggleAction } from "./actions";
+import { SubscriptionAddForm, SubscriptionEditForm } from "@/components/SubscriptionForms";
 
 function Star() {
   return (
@@ -177,24 +178,13 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
                   </div>
                   <details style={{ marginTop: 8 }}>
                     <summary style={{ cursor: "pointer", fontWeight: 700 }}>Tahrirlash</summary>
-                    <form action={subscriptionUpdateAction} className="inline" style={{ marginTop: 8 }}>
-                      <input type="hidden" name="id" value={r.id} />
-                      <input name="title" defaultValue={r.title} required />
-                      <input name="amount" defaultValue={String(r.amount)} required />
-                      <input name="day" type="number" min={1} max={31} defaultValue={r.day_of_month} required />
-                      <button className="btn acc sm">Saqlash</button>
-                    </form>
+                    <SubscriptionEditForm id={r.id} title={r.title} amount={r.amount} day={r.day_of_month} />
                   </details>
                 </div>
               );
             })}
           </div>
-          <form action={subscriptionAddAction} className="inline" style={{ marginTop: 12 }}>
-            <input name="title" placeholder="Nomi (Netflix)" required />
-            <input name="amount" placeholder="Summa (50 ming)" required />
-            <input name="day" type="number" min={1} max={31} placeholder="Oyning kuni" required />
-            <button className="btn acc sm">Qo&apos;shish</button>
-          </form>
+          <SubscriptionAddForm />
         </div>
 
         <div className="card">
