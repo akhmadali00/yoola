@@ -1,9 +1,11 @@
 import { Topbar, TabBar } from "@/components/Nav";
 import { db } from "@/lib/db";
+import { keyProblem } from "@/lib/keycheck";
 
 export const dynamic = "force-dynamic";
 
 function hint(msg: string): string {
+  if (msg.startsWith("KALIT: ")) return msg.slice(7);
   if (/topilmadi/i.test(msg) && /SUPABASE/.test(msg)) return "Vercel'da SUPABASE_URL yoki SUPABASE_SERVICE_ROLE_KEY yo'q.";
   if (/invalid api key|jwt|unauthor|apikey/i.test(msg)) return "SUPABASE_SERVICE_ROLE_KEY noto'g'ri. Supabase > Settings > API Keys > Secret keys > default qiymatini, bo'sh joysiz, qayta kiriting.";
   if (/fetch failed|enotfound|invalid url/i.test(msg)) return "SUPABASE_URL noto'g'ri yoki bazaga ulanib bo'lmadi.";
@@ -12,6 +14,8 @@ function hint(msg: string): string {
 }
 
 async function checkDb(): Promise<string | null> {
+  const kp = keyProblem(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  if (kp) return `KALIT: ${kp}`;
   try {
     const { error } = await db().from("owner").select("id", { head: true, count: "exact" });
     return error ? error.message : null;
@@ -29,7 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="card">
           <h2>Bazaga ulanishda muammo</h2>
           <p className="err">{hint(problem)}</p>
-          <p className="mut">Texnik matn: {problem}</p>
+          {!problem.startsWith("KALIT: ") && <p className="mut">Texnik matn: {problem}</p>}
         </div>
       ) : (
         children
