@@ -93,7 +93,7 @@ const TASK_TOOL: Anthropic.Tool = {
             time: { type: ["string", "null"], description: "HH:MM (24 soat) yoki null" },
             place: { type: ["string", "null"], description: "Uchrashuv yoki borish joyi" },
             repeat: { type: "string", enum: ["once", "daily", "every_other_day"], description: "once=bir marta, daily=har kuni, every_other_day=kunora" },
-            reminders: { type: "array", items: { type: "integer", enum: [1440, 120, 60, 30, 10] }, description: "Necha daqiqa oldin eslatish. Aytilmagan bo'lsa bo'sh massiv." },
+            reminders: { type: "array", items: { type: "integer", minimum: 1, maximum: 10080 }, description: "Foydalanuvchi aytgan aniq daqiqa soni, o'zgartirmasdan ( '5 daqiqa oldin' = 5, 'yarim soat' = 30, '1 soat' = 60, '1 kun' = 1440). Aytilmagan bo'lsa bo'sh massiv." },
             category: { type: "string", enum: ["Ish", "Shaxsiy", "Boshqa"] },
           },
           required: ["title", "kind", "date"],
@@ -186,7 +186,7 @@ function cleanEntries(raw: Partial<ParsedEntry>[]): ParsedEntry[] {
 function cleanTasks(raw: Partial<ParsedTask>[], today: string): ParsedTask[] {
   return raw.filter((t) => t.title && t.title.trim()).map((t) => {
     const time = t.time && HHMM.test(t.time) ? t.time : null;
-    const reminders = (t.reminders ?? []).filter((m) => [1440, 120, 60, 30, 10].includes(m));
+    const reminders = (t.reminders ?? []).filter((m) => Number.isInteger(m) && m >= 1 && m <= 10080);
     return {
       title: t.title!.trim(),
       kind: t.kind === "meeting" || t.kind === "visit" ? t.kind : "task",

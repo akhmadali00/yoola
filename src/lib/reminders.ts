@@ -34,7 +34,9 @@ export async function runReminders(now = new Date()): Promise<number> {
     if (ins.error) continue; // boshqa chaqiruv allaqachon yuborgan
     const e = r.event;
     const when = e.date === localYmd(now) ? e.time : `${shortDate(new Date(`${e.date}T07:00:00Z`))}, ${e.time}`;
-    const lines = [`${e.label}: ${e.title}`, `${when}, ${minutesLabel(r.minutes)} qoldi`];
+    const left = Math.max(1, Math.round((r.at.getTime() - now.getTime()) / 60000));
+    const shown = Math.abs(left - r.minutes) <= 2 ? r.minutes : left; // kech qolgan bo'lsa haqiqiy qolgan vaqtni yozamiz
+    const lines = [`${e.label}: ${e.title}`, `${when}, ${minutesLabel(shown)} qoldi`];
     if (e.place) lines.push(`Joy: ${e.place}`);
     const kb = e.source === "task" ? new InlineKeyboard().text("Bajarildi", `td:${e.id}:${e.date}`) : undefined;
     try {
