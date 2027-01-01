@@ -37,3 +37,21 @@ export interface DebtRow {
   created_at: string;
   repaid: number;
 }
+
+export interface ParsedTask {
+  title: string;
+  kind: "task" | "meeting" | "visit";
+  date: string; // YYYY-MM-DD
+  time: string | null; // HH:MM
+  place: string | null;
+  repeat: "once" | "daily" | "every_other_day";
+  reminders: number[]; // daqiqalarda oldin
+  category: string;
+}
+
+export interface ParsedWorkout {
+  place: "gym" | "home";
+  title: string | null;
+  minutes: number | null;
+  date: string; // YYYY-MM-DD
+}

@@ -1,11 +1,15 @@
 import { Bot, InlineKeyboard } from "grammy";
 import { appUrl, derivedSecret, env } from "./env";
 import { db, must } from "./db";
-import { parseEntries } from "./ai";
+import { parseMessage } from "./ai";
 import { transcribe } from "./stt";
 import { deleteDebt, deleteTransaction, getBalances, getDebts, getProjects, limitNotes, saveEntry } from "./finance";
 import { fmt, fmtSom } from "./money";
-import { ACCOUNT_LABEL, KIND_LABEL, type ParsedEntry } from "./types";
+import { ACCOUNT_LABEL, KIND_LABEL, type ParsedEntry, type ParsedTask, type ParsedWorkout } from "./types";
+import { addTask, deleteTask, getTasks, setTaskDone } from "./tasks";
+import { addWorkout, deleteWorkout } from "./sport";
+import { groupOf, isDoneOn, localYmd, minutesLabel, occursOn, shownDate } from "./taskrules";
+import { shortDate } from "./tz";
 
 let bot: Bot | null = null;
 
@@ -35,18 +39,69 @@ function pendingKeyboard(id: string, e: ParsedEntry): InlineKeyboard {
   return kb.row().text(e.account === "cash" ? "Kartadan deb o'zgartirish" : "Naqd deb o'zgartirish", `ac:${id}`);
 }
 
-async function handleText(ctx: { reply: (t: string, o?: object) => Promise<unknown> }, text: string, source: "bot_text" | "bot_voice") {
+const KIND_TASK = { task: "Vazifa", meeting: "Uchrashuv", visit: "Joyga borish" } as const;
+const REPEAT_LABEL = { once: "Bir marta", daily: "Har kuni", every_other_day: "Kunora" } as const;
+
+function describeTask(t: ParsedTask): string {
+  const lines = [`${KIND_TASK[t.kind]}: ${t.title}`, `Sana: ${shortDate(new Date(`${t.date}T07:00:00Z`))}${t.time ? `, ${t.time}` : ""}`];
+  if (t.place) lines.push(`Joy: ${t.place}`);
+  if (t.repeat !== "once") lines.push(`Takrorlanishi: ${REPEAT_LABEL[t.repeat]}`);
+  if (t.reminders.length) lines.push(`Eslatma: ${t.reminders.map(minutesLabel).join(", ")} oldin`);
+  return lines.join("\n");
+}
+
+function describeWorkout(w: ParsedWorkout): string {
+  const lines = [`Mashg'ulot: ${w.place === "gym" ? "Zalda" : "Uyda"}`];
+  if (w.title) lines.push(`Nima: ${w.title}`);
+  if (w.minutes) lines.push(`Davomiyligi: ${w.minutes} daqiqa`);
+  lines.push(`Sana: ${shortDate(new Date(`${w.date}T07:00:00Z`))}`);
+  return lines.join("\n");
+}
+
+type Source = "bot_text" | "bot_voice";
+type Pending = { entry?: ParsedEntry; task?: ParsedTask; workout?: ParsedWorkout; source: Source };
+
+async function handleText(ctx: { reply: (t: string, o?: object) => Promise<unknown> }, text: string, source: Source) {
   const projects = (await getProjects()).map((p) => p.name);
-  const entries = await parseEntries(text, projects);
-  if (!entries.length) {
-    await ctx.reply("Pul bilan bog'liq yozuv topilmadi. Masalan: \"taksiga 25 ming\" yoki \"IMZO'dan 3 mln tushdi\".");
+  const parsed = await parseMessage(text, projects);
+  if (!parsed.entries.length && !parsed.tasks.length && !parsed.workouts.length) {
+    await ctx.reply("Tushunmadim. Masalan: \"taksiga 25 ming\", \"ertaga 14:00 da Meros bilan uchrashuv\" yoki \"bugun zalda 1 soat ko'krak mashqi qildim\".");
     return;
   }
-  for (const raw of entries) {
+  const save = async (payload: Pending) => (must(await db().from("pending_actions").insert({ payload }).select("id").single()) as { id: string }).id;
+  const ask = (id: string) => new InlineKeyboard().text("Tasdiqlash", `ok:${id}`).text("Bekor qilish", `no:${id}`);
+  for (const raw of parsed.entries) {
     const e: ParsedEntry = { ...raw, account: raw.account === "cash" ? "cash" : "card" };
-    const row = must(await db().from("pending_actions").insert({ payload: { entry: e, source } }).select("id").single()) as { id: string };
-    await ctx.reply(`Tushundim:\n${describe(e)}`, { reply_markup: pendingKeyboard(row.id, e) });
+    const id = await save({ entry: e, source });
+    await ctx.reply(`Tushundim:\n${describe(e)}`, { reply_markup: pendingKeyboard(id, e) });
   }
+  for (const task of parsed.tasks) {
+    const id = await save({ task, source });
+    await ctx.reply(`Tushundim:\n${describeTask(task)}`, { reply_markup: ask(id) });
+  }
+  for (const workout of parsed.workouts) {
+    const id = await save({ workout, source });
+    await ctx.reply(`Tushundim:\n${describeWorkout(workout)}`, { reply_markup: ask(id) });
+  }
+}
+
+async function tasksSummary(): Promise<string> {
+  const today = localYmd(new Date());
+  const open = (await getTasks())
+    .filter((t) => (t.repeat === "once" ? !t.done_at : true))
+    .map((t) => ({ t, date: shownDate(t, today) }))
+    .filter(({ t, date }) => !isDoneOn(t, date) && groupOf(date, today) !== "later")
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.t.due_time ?? "99").localeCompare(b.t.due_time ?? "99"));
+  if (!open.length) return "Bugun va ertaga uchun ochiq vazifa yo'q.";
+  const names = { overdue: "Muddati o'tgan", today: "Bugun", tomorrow: "Ertaga", later: "" } as const;
+  const lines: string[] = [];
+  let prev = "";
+  for (const { t, date } of open) {
+    const g = groupOf(date, today);
+    if (g !== prev) { lines.push(`${lines.length ? "\n" : ""}${names[g]}:`); prev = g; }
+    lines.push(`  ${t.due_time ?? "--:--"} ${t.title}${t.place ? `, ${t.place}` : ""}`);
+  }
+  return lines.join("\n");
 }
 
 export function getBot(): Bot {
@@ -61,7 +116,7 @@ export function getBot(): Bot {
   });
 
   b.command("start", (ctx) =>
-    ctx.reply("Salom, men Yoola. Xarajat yoki daromadni matn yoki ovozli xabar bilan yozing, men tushunib, tasdiqlash uchun ko'rsataman.\n\n/balans, /qarz buyruqlari ham bor.", {
+    ctx.reply("Salom, men Yoola. Yozing yoki ayting: pul yozuvi, vazifa yoki uchrashuv (eslatma bilan), sport mashg'uloti.\n\n/balans, /qarz, /vazifalar buyruqlari ham bor.", {
       reply_markup: { inline_keyboard: [[{ text: "Yoola'ni ochish", web_app: { url: `${appUrl()}/mini` } }]] },
     }),
   );
@@ -70,6 +125,8 @@ export function getBot(): Bot {
     const b = await getBalances();
     return ctx.reply(`Umumiy balans: ${fmtSom(b.total)}\nNaqd: ${fmtSom(b.cash)}\nKarta: ${fmtSom(b.card)}`);
   });
+
+  b.command("vazifalar", async (ctx) => ctx.reply(await tasksSummary()));
 
   b.command("qarz", async (ctx) => {
     const open = (await getDebts()).filter((d) => d.principal - d.repaid > 0);
@@ -101,25 +158,57 @@ export function getBot(): Bot {
 
   b.callbackQuery(/^(ok|no):(.+)$/, async (ctx) => {
     const [, action, id] = ctx.match;
-    const row = must(await db().from("pending_actions").select("payload").eq("id", id).maybeSingle()) as { payload: { entry: ParsedEntry; source: "bot_text" | "bot_voice" } } | null;
+    const row = must(await db().from("pending_actions").select("payload").eq("id", id).maybeSingle()) as { payload: Pending } | null;
     if (!row) return void ctx.answerCallbackQuery({ text: "Bu amal eskirgan" });
     must(await db().from("pending_actions").delete().eq("id", id));
     if (action === "no") {
       await ctx.editMessageText("Bekor qilindi.");
       return void ctx.answerCallbackQuery();
     }
-    const { id: txId, warning, debtOnly } = await saveEntry(row.payload.entry, row.payload.source);
+    const p = row.payload;
+    if (p.task) {
+      const taskId = await addTask({ title: p.task.title, kind: p.task.kind, place: p.task.place, due_date: p.task.date, due_time: p.task.time, repeat: p.task.repeat, category: p.task.category, reminders: p.task.reminders });
+      await ctx.editMessageText(`Saqlandi.\n${describeTask(p.task)}`, { reply_markup: new InlineKeyboard().text("O'chirish", `dt:${taskId}`) });
+      return void ctx.answerCallbackQuery();
+    }
+    if (p.workout) {
+      const wid = await addWorkout({ done_on: p.workout.date, place: p.workout.place, title: p.workout.title, minutes: p.workout.minutes }, p.source);
+      await ctx.editMessageText(`Saqlandi.\n${describeWorkout(p.workout)}`, { reply_markup: new InlineKeyboard().text("O'chirish", `dw:${wid}`) });
+      return void ctx.answerCallbackQuery();
+    }
+    if (!p.entry) return void ctx.answerCallbackQuery();
+    const { id: txId, warning, debtOnly } = await saveEntry(p.entry, p.source);
     const notes = await limitNotes();
     const kb = new InlineKeyboard().text("O'chirish", `${debtOnly ? "dd" : "del"}:${txId}`);
-    await ctx.editMessageText(`Saqlandi.\n${describe(row.payload.entry)}${warning ? `\n\n${warning}` : ""}${notes.length ? `\n\n${notes.join("\n")}` : ""}`, { reply_markup: kb });
+    await ctx.editMessageText(`Saqlandi.\n${describe(p.entry)}${warning ? `\n\n${warning}` : ""}${notes.length ? `\n\n${notes.join("\n")}` : ""}`, { reply_markup: kb });
     await ctx.answerCallbackQuery();
+  });
+
+  b.callbackQuery(/^dt:(.+)$/, async (ctx) => {
+    await deleteTask(ctx.match[1]);
+    await ctx.editMessageText("Vazifa o'chirildi.");
+    await ctx.answerCallbackQuery();
+  });
+
+  b.callbackQuery(/^dw:(.+)$/, async (ctx) => {
+    await deleteWorkout(ctx.match[1]);
+    await ctx.editMessageText("Mashg'ulot o'chirildi.");
+    await ctx.answerCallbackQuery();
+  });
+
+  // Eslatma ostidagi "Bajarildi" tugmasi
+  b.callbackQuery(/^td:([^:]+):(\d{4}-\d{2}-\d{2})$/, async (ctx) => {
+    await setTaskDone(ctx.match[1], true, ctx.match[2]);
+    const old = ctx.callbackQuery.message && "text" in ctx.callbackQuery.message ? ctx.callbackQuery.message.text : "";
+    await ctx.editMessageText(`Bajarildi.\n${old ?? ""}`);
+    await ctx.answerCallbackQuery({ text: "Bajarildi deb belgilandi" });
   });
 
   // Tasdiqlashdan oldin hisobni naqd/kartaga almashtirish
   b.callbackQuery(/^ac:(.+)$/, async (ctx) => {
     const id = ctx.match[1];
-    const row = must(await db().from("pending_actions").select("payload").eq("id", id).maybeSingle()) as { payload: { entry: ParsedEntry; source: string } } | null;
-    if (!row) return void ctx.answerCallbackQuery({ text: "Bu amal eskirgan" });
+    const row = must(await db().from("pending_actions").select("payload").eq("id", id).maybeSingle()) as { payload: Pending } | null;
+    if (!row || !row.payload.entry) return void ctx.answerCallbackQuery({ text: "Bu amal eskirgan" });
     const entry: ParsedEntry = { ...row.payload.entry, account: row.payload.entry.account === "cash" ? "card" : "cash" };
     must(await db().from("pending_actions").update({ payload: { ...row.payload, entry } }).eq("id", id));
     await ctx.editMessageText(`Tushundim:\n${describe(entry)}`, { reply_markup: pendingKeyboard(id, entry) });
