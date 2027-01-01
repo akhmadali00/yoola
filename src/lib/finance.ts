@@ -176,3 +176,12 @@ export async function removeRecurring(id: string): Promise<void> {
 export async function addExistingDebt(direction: "borrowed" | "lent", party: string, amount: number, due: string | null): Promise<void> {
   must(await db().from("debts").insert({ direction, party: party.trim(), principal: amount, due_date: due }));
 }
+
+/** Qarz qatorini o'chiradi. To'lov qilingan bo'lsa, o'chirishga yo'l qo'yilmaydi. */
+export async function deleteDebt(id: string): Promise<string | null> {
+  const d = (await getDebts()).find((x) => x.id === id);
+  if (!d) return null;
+  if (d.repaid > 0) return "Bu qarz bo'yicha to'lov yozilgan, avval to'lov yozuvlarini o'chiring.";
+  must(await db().from("debts").delete().eq("id", id));
+  return null;
+}

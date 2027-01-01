@@ -5,7 +5,7 @@ import { getBalance, getCategoryBreakdown, getCategoryLimits, getDebts, getPerio
 import { fmt } from "@/lib/money";
 import { EXPENSE_CATEGORIES, KIND_LABEL } from "@/lib/types";
 import { shortDate } from "@/lib/tz";
-import { deleteTxAction, limitAction, openingBalanceAction, projectAction, recurringAction, removeRecurringAction, repayAction } from "./actions";
+import { deleteDebtAction, deleteTxAction, limitAction, openingBalanceAction, projectAction, deleteDebtAction, recurringAction, removeRecurringAction, repayAction } from "./actions";
 
 function Star() {
   return (
@@ -112,7 +112,7 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
           </div>
         </div>
         <table style={{ marginTop: 10 }}>
-          <thead><tr><th>Kim</th><th className="r">Qoldiq</th><th>Muddat</th><th>{tab === "borrowed" ? "To'lash" : "Qaytarildi"}</th></tr></thead>
+          <thead><tr><th>Kim</th><th className="r">Qoldiq</th><th>Muddat</th><th>{tab === "borrowed" ? "To'lash" : "Qaytarildi"}</th><th /></tr></thead>
           <tbody>
             {shown.length === 0 && <tr><td colSpan={4} className="mut">Ochiq qarz yo&apos;q</td></tr>}
             {shown.map((d) => (
@@ -127,6 +127,7 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
                     <button className="btn ghost sm">OK</button>
                   </form>
                 </td>
+                <td className="r"><form action={deleteDebtAction}><input type="hidden" name="id" value={d.id} /><button className="btn ghost sm" aria-label="Qarzni o'chirish" title="Qarz qatorini o'chirish">×</button></form></td>
               </tr>
             ))}
           </tbody>

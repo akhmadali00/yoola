@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
 import { parseEntries } from "@/lib/ai";
-import { addExistingDebt, addRecurring, createProject, deleteTransaction, getProjects, removeRecurring, repayDebt, saveEntry, setCategoryLimit, setSetting } from "@/lib/finance";
+import { addExistingDebt, deleteDebt, addRecurring, createProject, deleteTransaction, getProjects, removeRecurring, repayDebt, saveEntry, setCategoryLimit, setSetting } from "@/lib/finance";
 import { parseAmount } from "@/lib/money";
 import type { ParsedEntry } from "@/lib/types";
 import { EXPENSE_CATEGORIES } from "@/lib/types";
@@ -106,6 +106,13 @@ export async function projectAction(fd: FormData): Promise<void> {
 export async function deleteTxAction(fd: FormData): Promise<void> {
   await requireSession();
   await deleteTransaction(String(fd.get("id")));
+  revalidatePath("/moliya");
+  revalidatePath("/");
+}
+
+export async function deleteDebtAction(fd: FormData): Promise<void> {
+  await requireSession();
+  await deleteDebt(String(fd.get("id")));
   revalidatePath("/moliya");
   revalidatePath("/");
 }
