@@ -38,14 +38,14 @@ export function QuickEntry() {
           {entries.map((e, i) => (
             <div className="tile row between" key={i}>
               <div>
-                <span className="chip">Tushundim: {KIND_LABEL[e.kind]}</span>{" "}
+                <span className="chip">Tushundim: {KIND_LABEL[e.kind]}{e.existingDebt ? " (eski qarz)" : ""}</span>{" "}
                 <b className="num">{fmtSom(e.amount)}</b>
-                <div className="row" style={{ gap: 6, margin: "6px 0" }}>
+                {e.existingDebt ? <div className="mut" style={{ margin: "6px 0" }}>Balansga ta&apos;sir qilmaydi</div> : <div className="row" style={{ gap: 6, margin: "6px 0" }}>
                   {(["card", "cash"] as Account[]).map((a) => (
                     <button key={a} type="button" className={`chip ${e.account === a ? "" : "soft"}`} style={{ border: 0, cursor: "pointer" }}
                       onClick={() => setEntries((cur) => (cur ?? []).map((x, j) => (j === i ? { ...x, account: a } : x)))}>{ACCOUNT_LABEL[a]}</button>
                   ))}
-                </div>
+                </div>}
                 <div className="mut">{[e.category, e.project && `Loyiha: ${e.project}`, e.party, e.due && `muddat ${e.due}`, e.note].filter(Boolean).join(" · ")}</div>
               </div>
             </div>

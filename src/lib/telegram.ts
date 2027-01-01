@@ -3,7 +3,7 @@ import { appUrl, derivedSecret, env } from "./env";
 import { db, must } from "./db";
 import { parseEntries } from "./ai";
 import { transcribe } from "./stt";
-import { deleteTransaction, getBalances, getDebts, getProjects, limitNotes, saveEntry } from "./finance";
+import { deleteDebt, deleteTransaction, getBalances, getDebts, getProjects, limitNotes, saveEntry } from "./finance";
 import { fmt, fmtSom } from "./money";
 import { ACCOUNT_LABEL, KIND_LABEL, type ParsedEntry } from "./types";
 
@@ -18,7 +18,8 @@ export async function sendToOwner(text: string, extra?: Parameters<Bot["api"]["s
 }
 
 function describe(e: ParsedEntry): string {
-  const lines = [`${KIND_LABEL[e.kind]}: ${fmtSom(e.amount)}`, `Hisob: ${ACCOUNT_LABEL[e.account === "cash" ? "cash" : "card"]}`];
+  const lines = [`${KIND_LABEL[e.kind]}${e.existingDebt ? " (eski qarz)" : ""}: ${fmtSom(e.amount)}`];
+  lines.push(e.existingDebt ? "Balansga ta'sir qilmaydi" : `Hisob: ${ACCOUNT_LABEL[e.account === "cash" ? "cash" : "card"]}`);
   if (e.category) lines.push(`Turkum: ${e.category}`);
   if (e.project) lines.push(`Loyiha: ${e.project}`);
   if (e.party) lines.push(`Kim bilan: ${e.party}`);
@@ -29,8 +30,9 @@ function describe(e: ParsedEntry): string {
 }
 
 function pendingKeyboard(id: string, e: ParsedEntry): InlineKeyboard {
-  const other = e.account === "cash" ? "Kartadan deb o'zgartirish" : "Naqd deb o'zgartirish";
-  return new InlineKeyboard().text("Tasdiqlash", `ok:${id}`).text("Bekor qilish", `no:${id}`).row().text(other, `ac:${id}`);
+  const kb = new InlineKeyboard().text("Tasdiqlash", `ok:${id}`).text("Bekor qilish", `no:${id}`);
+  if (e.existingDebt) return kb;
+  return kb.row().text(e.account === "cash" ? "Kartadan deb o'zgartirish" : "Naqd deb o'zgartirish", `ac:${id}`);
 }
 
 async function handleText(ctx: { reply: (t: string, o?: object) => Promise<unknown> }, text: string, source: "bot_text" | "bot_voice") {
@@ -106,9 +108,9 @@ export function getBot(): Bot {
       await ctx.editMessageText("Bekor qilindi.");
       return void ctx.answerCallbackQuery();
     }
-    const { id: txId, warning } = await saveEntry(row.payload.entry, row.payload.source);
+    const { id: txId, warning, debtOnly } = await saveEntry(row.payload.entry, row.payload.source);
     const notes = await limitNotes();
-    const kb = new InlineKeyboard().text("O'chirish", `del:${txId}`);
+    const kb = new InlineKeyboard().text("O'chirish", `${debtOnly ? "dd" : "del"}:${txId}`);
     await ctx.editMessageText(`Saqlandi.\n${describe(row.payload.entry)}${warning ? `\n\n${warning}` : ""}${notes.length ? `\n\n${notes.join("\n")}` : ""}`, { reply_markup: kb });
     await ctx.answerCallbackQuery();
   });
@@ -121,6 +123,12 @@ export function getBot(): Bot {
     const entry: ParsedEntry = { ...row.payload.entry, account: row.payload.entry.account === "cash" ? "card" : "cash" };
     must(await db().from("pending_actions").update({ payload: { ...row.payload, entry } }).eq("id", id));
     await ctx.editMessageText(`Tushundim:\n${describe(entry)}`, { reply_markup: pendingKeyboard(id, entry) });
+    await ctx.answerCallbackQuery();
+  });
+
+  b.callbackQuery(/^dd:(.+)$/, async (ctx) => {
+    await deleteDebt(ctx.match[1]);
+    await ctx.editMessageText("Qarz o'chirildi.");
     await ctx.answerCallbackQuery();
   });
 

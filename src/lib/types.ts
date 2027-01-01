@@ -16,6 +16,7 @@ export interface ParsedEntry {
   due: string | null; // YYYY-MM-DD
   occurredOn: string | null; // YYYY-MM-DD (bo'sh bo'lsa: hozir)
   account?: Account | null; // bo'sh bo'lsa: karta
+  existingDebt?: boolean; // avvaldan bor qarz: qarz qatori yaratiladi, balansga ta'sir qilmaydi
 }
 
 export const KIND_LABEL: Record<TxType, string> = {

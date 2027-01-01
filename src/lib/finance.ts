@@ -103,7 +103,17 @@ export async function createProject(name: string) {
 }
 
 /** Tasdiqlangan yozuvni bazaga saqlaydi. Qarz turlari qarz qatorini ham yaratadi/yangilaydi. */
-export async function saveEntry(e: ParsedEntry, source: "web" | "bot_text" | "bot_voice"): Promise<{ id: string; warning?: string }> {
+export async function saveEntry(e: ParsedEntry, source: "web" | "bot_text" | "bot_voice"): Promise<{ id: string; warning?: string; debtOnly?: boolean }> {
+  // Eski qarz: faqat qarz qatori, balansga ta'sir qiladigan pul harakati yo'q
+  if (e.existingDebt && (e.kind === "loan_in" || e.kind === "loan_out")) {
+    const d = must(await db().from("debts").insert({
+      direction: e.kind === "loan_in" ? "borrowed" : "lent",
+      party: (e.party ?? "Noma'lum").trim(),
+      principal: e.amount,
+      due_date: e.due,
+    }).select("id").single()) as { id: string };
+    return { id: d.id, debtOnly: true };
+  }
   const projectId = await findProjectId(e.project);
   let debtId: string | null = null;
   let warning: string | undefined;
@@ -145,7 +155,13 @@ export async function saveEntry(e: ParsedEntry, source: "web" | "bot_text" | "bo
 }
 
 export async function deleteTransaction(id: string) {
+  const tx = must(await db().from("transactions").select("type,debt_id").eq("id", id).maybeSingle()) as { type: TxType; debt_id: string | null } | null;
   must(await db().from("transactions").delete().eq("id", id));
+  // Qarz olish/berish yozuvi o'chsa, unga to'lov yozilmagan bo'lsa qarz qatori ham o'chadi
+  if (tx?.debt_id && (tx.type === "loan_in" || tx.type === "loan_out")) {
+    const left = must(await db().from("transactions").select("id").eq("debt_id", tx.debt_id).limit(1)) as { id: string }[] | null;
+    if (!left?.length) must(await db().from("debts").delete().eq("id", tx.debt_id));
+  }
 }
 
 /** Tasdiqdan keyin: oylik limit va turkum limiti ogohlantirishlari. */
