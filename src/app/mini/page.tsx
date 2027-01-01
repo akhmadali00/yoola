@@ -20,7 +20,7 @@ export default function Mini() {
     <div className="center">
       <Script src="https://telegram.org/js/telegram-web-app.js" strategy="afterInteractive" onReady={() => { void enter(); }} />
       <div className="card login" style={{ textAlign: "center" }}>
-        <img className="mascot" src="/yoola.jpg" alt="Yoola" />
+        <img className="mascot" src="/yoola.png" alt="Yoola" />
         <p className="mut">{msg}</p>
       </div>
     </div>

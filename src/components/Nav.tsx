@@ -22,7 +22,7 @@ export function Topbar() {
   const path = usePathname();
   return (
     <header className="topbar">
-      <Link href="/" className="brand"><img src="/yoola.jpg" alt="" /> Yoola</Link>
+      <Link href="/" className="brand"><img src="/yoola.png" alt="" /> Yoola</Link>
       <nav className="nav">
         {ITEMS.map((i) => <Link key={i.href} href={i.href} className={active(path, i.href) ? "on" : ""}>{i.label}</Link>)}
       </nav>

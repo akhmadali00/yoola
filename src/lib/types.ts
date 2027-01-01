@@ -3,6 +3,9 @@ export type TxType = "income" | "expense" | "loan_in" | "loan_out" | "repay_out"
 export const EXPENSE_CATEGORIES = ["Oziq-ovqat", "Transport", "Aloqa va internet", "Ish xarajatlari", "Boshqa"] as const;
 export const INCOME_CATEGORIES = ["Loyiha tushumi", "Boshqa kirim"] as const;
 
+export type Account = "cash" | "card";
+export const ACCOUNT_LABEL: Record<Account, string> = { cash: "Naqd", card: "Karta" };
+
 export interface ParsedEntry {
   kind: TxType;
   amount: number;
@@ -12,6 +15,7 @@ export interface ParsedEntry {
   note: string | null;
   due: string | null; // YYYY-MM-DD
   occurredOn: string | null; // YYYY-MM-DD (bo'sh bo'lsa: hozir)
+  account?: Account | null; // bo'sh bo'lsa: karta
 }
 
 export const KIND_LABEL: Record<TxType, string> = {

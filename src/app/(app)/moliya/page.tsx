@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { QuickEntry } from "@/components/QuickEntry";
 import { DebtForm } from "@/components/DebtForm";
-import { getBalance, getCategoryBreakdown, getCategoryLimits, getDebts, getPeriodStats, getProjectTotals, getRecent, getRecurring, getSetting } from "@/lib/finance";
+import { getBalances, getCategoryBreakdown, getCategoryLimits, getDebts, getPeriodStats, getProjectTotals, getRecent, getSetting, getSubscriptions } from "@/lib/finance";
 import { fmt } from "@/lib/money";
-import { EXPENSE_CATEGORIES, KIND_LABEL } from "@/lib/types";
+import { ACCOUNT_LABEL, EXPENSE_CATEGORIES, KIND_LABEL } from "@/lib/types";
+import { nextDue } from "@/lib/subscriptions";
 import { shortDate } from "@/lib/tz";
-import { deleteDebtAction, deleteTxAction, limitAction, openingBalanceAction, projectAction, recurringAction, removeRecurringAction, repayAction } from "./actions";
+import { balancesAction, deleteDebtAction, deleteTxAction, limitAction, projectAction, repayAction, subscriptionAddAction, subscriptionRemoveAction, subscriptionToggleAction, subscriptionUpdateAction } from "./actions";
 
 function Star() {
   return (
@@ -18,13 +19,14 @@ const pct = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / b) 
 export default async function Moliya({ searchParams }: { searchParams: Promise<{ debt?: string }> }) {
   const { debt } = await searchParams;
   const tab: "borrowed" | "lent" = debt === "lent" ? "lent" : "borrowed";
-  const [balance, stats, cats, limits, monthly, debts, recurring, projects, recent] = await Promise.all([
-    getBalance(), getPeriodStats(), getCategoryBreakdown(), getCategoryLimits(), getSetting("monthly_limit"), getDebts(), getRecurring(), getProjectTotals(), getRecent(12),
+  const [balance, stats, cats, limits, monthly, debts, subs, projects, recent] = await Promise.all([
+    getBalances(), getPeriodStats(), getCategoryBreakdown(), getCategoryLimits(), getSetting("monthly_limit"), getDebts(), getSubscriptions(), getProjectTotals(), getRecent(12),
   ]);
   const open = debts.filter((d) => d.principal - d.repaid > 0);
   const sum = (dir: string) => open.filter((d) => d.direction === dir).reduce((a, d) => a + d.principal - d.repaid, 0);
   const shown = open.filter((d) => d.direction === tab);
   const maxPeriod = Math.max(stats.day.income, stats.day.expense, stats.week.income, stats.week.expense, stats.month.income, stats.month.expense, 1);
+  const subsTotal = subs.filter((s) => s.active).reduce((a, s) => a + s.amount, 0);
   const limitOf = (c: string) => Number(limits.find((l) => l.category === c)?.monthly_limit ?? 0);
 
   return (
@@ -34,18 +36,31 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
       <div className="grid g2">
         <div className="card hero">
           <Star />
-          <div className="label mut">Balans</div>
-          <div className="big num">{fmt(balance)} <span style={{ fontSize: 16 }}>so&apos;m</span></div>
+          <div className="label mut">Umumiy balans</div>
+          <div className="big num">{fmt(balance.total)} <span style={{ fontSize: 16 }}>so&apos;m</span></div>
+          <div className="grid g2" style={{ marginTop: 14, gap: 10 }}>
+            {([["cash", balance.cash], ["card", balance.card]] as const).map(([k, v]) => (
+              <div key={k} style={{ background: "rgba(255,255,255,.12)", borderRadius: 18, padding: "10px 14px" }}>
+                <div className="label mut">{ACCOUNT_LABEL[k]}</div>
+                <div className="num" style={{ fontWeight: 800, fontSize: 20 }}>{fmt(v)}</div>
+              </div>
+            ))}
+          </div>
           {monthly > 0 && (
             <div style={{ marginTop: 14 }}>
               <div className="row between"><span>Oylik limit</span><b>{pct(stats.month.expense, monthly)}%</b></div>
               <div className="bar" style={{ marginTop: 6, background: "rgba(255,255,255,.2)" }}><i style={{ width: `${pct(stats.month.expense, monthly)}%`, background: "var(--acc)" }} /></div>
             </div>
           )}
-          <form action={openingBalanceAction} className="inline" style={{ marginTop: 14 }}>
-            <input name="amount" placeholder="Boshlang'ich balans" style={{ background: "rgba(255,255,255,.15)", color: "inherit" }} />
-            <button className="btn acc sm">Saqlash</button>
-          </form>
+          <details style={{ marginTop: 14 }}>
+            <summary style={{ cursor: "pointer", fontWeight: 700 }}>Balansni to&apos;g&apos;rilash</summary>
+            <p className="mut" style={{ margin: "8px 0" }}>Hozir qo&apos;lingizdagi haqiqiy summani yozing. Bo&apos;sh qoldirilgani o&apos;zgarmaydi.</p>
+            <form action={balancesAction} className="inline">
+              <input name="cash" placeholder={`Naqd (hozir ${fmt(balance.cash)})`} style={{ background: "rgba(255,255,255,.15)", color: "inherit" }} />
+              <input name="card" placeholder={`Karta (hozir ${fmt(balance.card)})`} style={{ background: "rgba(255,255,255,.15)", color: "inherit" }} />
+              <button className="btn acc sm">Saqlash</button>
+            </form>
+          </details>
         </div>
         <QuickEntry />
       </div>
@@ -124,6 +139,7 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
                   <form action={repayAction} className="inline" style={{ flexWrap: "nowrap" }}>
                     <input type="hidden" name="id" value={d.id} />
                     <input name="amount" placeholder="Summa" style={{ minWidth: 90 }} required />
+                    <select name="account" defaultValue="card" aria-label="Hisob" style={{ minWidth: 86 }}><option value="card">Karta</option><option value="cash">Naqd</option></select>
                     <button className="btn ghost sm">OK</button>
                   </form>
                 </td>
@@ -137,23 +153,46 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
 
       <div className="grid g2">
         <div className="card">
-          <h2>Takroriy to&apos;lovlar</h2>
-          <table style={{ marginTop: 8 }}>
-            <tbody>
-              {recurring.length === 0 && <tr><td className="mut">Hali yo&apos;q</td></tr>}
-              {recurring.map((r) => (
-                <tr key={r.id}>
-                  <td><b>{r.title}</b><div className="mut">har oyning {r.day_of_month}-kuni</div></td>
-                  <td className="r num">{fmt(r.amount)}</td>
-                  <td className="r"><form action={removeRecurringAction}><input type="hidden" name="id" value={r.id} /><button className="btn ghost sm">O&apos;chirish</button></form></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <form action={recurringAction} className="inline" style={{ marginTop: 12 }}>
-            <input name="title" placeholder="Nomi" required />
-            <input name="amount" placeholder="Summa" required />
-            <input name="day" type="number" min={1} max={31} placeholder="Kun" required />
+          <div className="row between">
+            <h2>Obunalar</h2>
+            <span className="mut num">Oyiga: <b>{fmt(subsTotal)}</b> so&apos;m</span>
+          </div>
+          <p className="mut" style={{ marginTop: 2 }}>To&apos;lovga 3, 2 va 1 kun qolganda hamda to&apos;lov kuni Telegram&apos;da eslatma keladi.</p>
+          <div className="stack" style={{ marginTop: 10, gap: 10 }}>
+            {subs.length === 0 && <span className="mut">Hali obuna yo&apos;q</span>}
+            {subs.map((r) => {
+              const nd = nextDue(r.day_of_month);
+              return (
+                <div className="tile" key={r.id} style={{ opacity: r.active ? 1 : 0.55 }}>
+                  <div className="row between">
+                    <div>
+                      <b>{r.title}</b>{!r.active && <span className="chip soft" style={{ marginLeft: 8 }}>to&apos;xtatilgan</span>}
+                      <div className="mut">har oyning {r.day_of_month}-kuni{r.active && ` · keyingisi ${shortDate(new Date(`${nd.date}T07:00:00Z`))}, ${nd.daysLeft === 0 ? "bugun" : `${nd.daysLeft} kun qoldi`}`}</div>
+                    </div>
+                    <b className="num">{fmt(r.amount)}</b>
+                  </div>
+                  <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+                    <form action={subscriptionToggleAction}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="active" value={String(!r.active)} /><button className="btn ghost sm">{r.active ? "To'xtatish" : "Davom ettirish"}</button></form>
+                    <form action={subscriptionRemoveAction}><input type="hidden" name="id" value={r.id} /><button className="btn ghost sm">O&apos;chirish</button></form>
+                  </div>
+                  <details style={{ marginTop: 8 }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 700 }}>Tahrirlash</summary>
+                    <form action={subscriptionUpdateAction} className="inline" style={{ marginTop: 8 }}>
+                      <input type="hidden" name="id" value={r.id} />
+                      <input name="title" defaultValue={r.title} required />
+                      <input name="amount" defaultValue={String(r.amount)} required />
+                      <input name="day" type="number" min={1} max={31} defaultValue={r.day_of_month} required />
+                      <button className="btn acc sm">Saqlash</button>
+                    </form>
+                  </details>
+                </div>
+              );
+            })}
+          </div>
+          <form action={subscriptionAddAction} className="inline" style={{ marginTop: 12 }}>
+            <input name="title" placeholder="Nomi (Netflix)" required />
+            <input name="amount" placeholder="Summa (50 ming)" required />
+            <input name="day" type="number" min={1} max={31} placeholder="Oyning kuni" required />
             <button className="btn acc sm">Qo&apos;shish</button>
           </form>
         </div>
@@ -179,7 +218,7 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
       <div className="card">
         <h2>So&apos;nggi yozuvlar</h2>
         <table style={{ marginTop: 8 }}>
-          <thead><tr><th>Sana</th><th>Tur</th><th>Turkum</th><th>Loyiha</th><th>Izoh</th><th className="r">Summa</th><th /></tr></thead>
+          <thead><tr><th>Sana</th><th>Tur</th><th>Hisob</th><th>Turkum</th><th>Loyiha</th><th>Izoh</th><th className="r">Summa</th><th /></tr></thead>
           <tbody>
             {recent.length === 0 && <tr><td colSpan={7} className="mut">Hali yozuv yo&apos;q</td></tr>}
             {recent.map((t) => {
@@ -188,6 +227,7 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
                 <tr key={t.id}>
                   <td>{shortDate(new Date(t.occurred_at))}</td>
                   <td><span className="chip soft">{KIND_LABEL[t.type]}</span></td>
+                  <td>{ACCOUNT_LABEL[t.account]}</td>
                   <td>{t.category ?? "-"}</td>
                   <td>{t.project ?? "-"}</td>
                   <td>{t.note ?? ""}</td>

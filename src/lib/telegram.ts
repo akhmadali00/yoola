@@ -3,9 +3,9 @@ import { appUrl, derivedSecret, env } from "./env";
 import { db, must } from "./db";
 import { parseEntries } from "./ai";
 import { transcribe } from "./stt";
-import { deleteTransaction, getBalance, getDebts, getProjects, limitNotes, saveEntry } from "./finance";
+import { deleteTransaction, getBalances, getDebts, getProjects, limitNotes, saveEntry } from "./finance";
 import { fmt, fmtSom } from "./money";
-import { KIND_LABEL, type ParsedEntry } from "./types";
+import { ACCOUNT_LABEL, KIND_LABEL, type ParsedEntry } from "./types";
 
 let bot: Bot | null = null;
 
@@ -18,7 +18,7 @@ export async function sendToOwner(text: string, extra?: Parameters<Bot["api"]["s
 }
 
 function describe(e: ParsedEntry): string {
-  const lines = [`${KIND_LABEL[e.kind]}: ${fmtSom(e.amount)}`];
+  const lines = [`${KIND_LABEL[e.kind]}: ${fmtSom(e.amount)}`, `Hisob: ${ACCOUNT_LABEL[e.account === "cash" ? "cash" : "card"]}`];
   if (e.category) lines.push(`Turkum: ${e.category}`);
   if (e.project) lines.push(`Loyiha: ${e.project}`);
   if (e.party) lines.push(`Kim bilan: ${e.party}`);
@@ -28,6 +28,11 @@ function describe(e: ParsedEntry): string {
   return lines.join("\n");
 }
 
+function pendingKeyboard(id: string, e: ParsedEntry): InlineKeyboard {
+  const other = e.account === "cash" ? "Kartadan deb o'zgartirish" : "Naqd deb o'zgartirish";
+  return new InlineKeyboard().text("Tasdiqlash", `ok:${id}`).text("Bekor qilish", `no:${id}`).row().text(other, `ac:${id}`);
+}
+
 async function handleText(ctx: { reply: (t: string, o?: object) => Promise<unknown> }, text: string, source: "bot_text" | "bot_voice") {
   const projects = (await getProjects()).map((p) => p.name);
   const entries = await parseEntries(text, projects);
@@ -35,10 +40,10 @@ async function handleText(ctx: { reply: (t: string, o?: object) => Promise<unkno
     await ctx.reply("Pul bilan bog'liq yozuv topilmadi. Masalan: \"taksiga 25 ming\" yoki \"IMZO'dan 3 mln tushdi\".");
     return;
   }
-  for (const e of entries) {
+  for (const raw of entries) {
+    const e: ParsedEntry = { ...raw, account: raw.account === "cash" ? "cash" : "card" };
     const row = must(await db().from("pending_actions").insert({ payload: { entry: e, source } }).select("id").single()) as { id: string };
-    const kb = new InlineKeyboard().text("Tasdiqlash", `ok:${row.id}`).text("Bekor qilish", `no:${row.id}`);
-    await ctx.reply(`Tushundim:\n${describe(e)}`, { reply_markup: kb });
+    await ctx.reply(`Tushundim:\n${describe(e)}`, { reply_markup: pendingKeyboard(row.id, e) });
   }
 }
 
@@ -59,7 +64,10 @@ export function getBot(): Bot {
     }),
   );
 
-  b.command("balans", async (ctx) => ctx.reply(`Balans: ${fmtSom(await getBalance())}`));
+  b.command("balans", async (ctx) => {
+    const b = await getBalances();
+    return ctx.reply(`Umumiy balans: ${fmtSom(b.total)}\nNaqd: ${fmtSom(b.cash)}\nKarta: ${fmtSom(b.card)}`);
+  });
 
   b.command("qarz", async (ctx) => {
     const open = (await getDebts()).filter((d) => d.principal - d.repaid > 0);
@@ -102,6 +110,17 @@ export function getBot(): Bot {
     const notes = await limitNotes();
     const kb = new InlineKeyboard().text("O'chirish", `del:${txId}`);
     await ctx.editMessageText(`Saqlandi.\n${describe(row.payload.entry)}${warning ? `\n\n${warning}` : ""}${notes.length ? `\n\n${notes.join("\n")}` : ""}`, { reply_markup: kb });
+    await ctx.answerCallbackQuery();
+  });
+
+  // Tasdiqlashdan oldin hisobni naqd/kartaga almashtirish
+  b.callbackQuery(/^ac:(.+)$/, async (ctx) => {
+    const id = ctx.match[1];
+    const row = must(await db().from("pending_actions").select("payload").eq("id", id).maybeSingle()) as { payload: { entry: ParsedEntry; source: string } } | null;
+    if (!row) return void ctx.answerCallbackQuery({ text: "Bu amal eskirgan" });
+    const entry: ParsedEntry = { ...row.payload.entry, account: row.payload.entry.account === "cash" ? "card" : "cash" };
+    must(await db().from("pending_actions").update({ payload: { ...row.payload, entry } }).eq("id", id));
+    await ctx.editMessageText(`Tushundim:\n${describe(entry)}`, { reply_markup: pendingKeyboard(id, entry) });
     await ctx.answerCallbackQuery();
   });
 

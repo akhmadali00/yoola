@@ -35,7 +35,7 @@ export default function Login() {
   return (
     <div className="center">
       <div className="card login">
-        <img className="mascot" src="/yoola.jpg" alt="Yoola" />
+        <img className="mascot" src="/yoola.png" alt="Yoola" />
         <h1 style={{ textAlign: "center" }}>Yoola</h1>
         <p className="mut" style={{ textAlign: "center" }}>Shaxsiy yordamchi</p>
         {step === "form" && (

@@ -22,7 +22,7 @@ h2 { font-size: 18px; font-weight: 800; }
 .shell { max-width: 1180px; margin: 0 auto; padding: 20px 20px 110px; }
 .topbar { display: flex; align-items: center; gap: 16px; padding: 10px 14px; background: var(--card); border-radius: 999px; margin-bottom: 22px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; padding-right: 6px; }
-.brand img { width: 38px; height: 38px; border-radius: 14px; object-fit: cover; }
+.brand img { width: 38px; height: 38px; object-fit: contain; }
 .nav { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
 .nav a { padding: 9px 16px; border-radius: 999px; font-weight: 700; color: var(--mut); white-space: nowrap; }
 .nav a.on { background: var(--acc); color: #10210C; }
@@ -78,7 +78,7 @@ td.r, th.r { text-align: right; }
 
 .center { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
 .login { width: 100%; max-width: 420px; }
-.login .mascot { width: 128px; height: 128px; border-radius: 40px; object-fit: cover; margin: 0 auto 14px; display: block; }
+.login .mascot { width: 128px; height: 128px; object-fit: contain; margin: 0 auto 14px; display: block; -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
 
 @media (max-width: 860px) {
   .g2, .g3, .g4 { grid-template-columns: 1fr; }

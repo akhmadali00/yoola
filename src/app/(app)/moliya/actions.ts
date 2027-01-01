@@ -2,12 +2,14 @@
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
 import { parseEntries } from "@/lib/ai";
-import { addExistingDebt, deleteDebt, addRecurring, createProject, deleteTransaction, getProjects, removeRecurring, repayDebt, saveEntry, setCategoryLimit, setSetting } from "@/lib/finance";
+import { addExistingDebt, addSubscription, correctBalances, createProject, deleteDebt, deleteTransaction, getProjects, removeSubscription, repayDebt, saveEntry, setCategoryLimit, setSetting, updateSubscription } from "@/lib/finance";
 import { parseAmount } from "@/lib/money";
-import type { ParsedEntry } from "@/lib/types";
+import type { Account, ParsedEntry } from "@/lib/types";
 import { EXPENSE_CATEGORIES } from "@/lib/types";
 
 export type ActionResult = { ok: boolean; message?: string };
+
+const accountOf = (v: FormDataEntryValue | null): Account => (String(v) === "cash" ? "cash" : "card");
 
 export async function parseAction(text: string): Promise<{ entries: ParsedEntry[]; error?: string }> {
   await requireSession();
@@ -46,7 +48,7 @@ export async function debtAction(_prev: ActionResult | null, fd: FormData): Prom
     revalidatePath("/");
     return { ok: true, message: "Eski qarz qo'shildi (balans o'zgarmadi)" };
   }
-  await saveEntry({ kind: dir === "lent" ? "loan_out" : "loan_in", amount, category: null, project: null, party, note: null, due, occurredOn: null }, "web");
+  await saveEntry({ kind: dir === "lent" ? "loan_out" : "loan_in", amount, category: null, project: null, party, note: null, due, occurredOn: null, account: accountOf(fd.get("account")) }, "web");
   revalidatePath("/moliya");
   return { ok: true, message: "Qo'shildi" };
 }
@@ -55,8 +57,9 @@ export async function repayAction(fd: FormData): Promise<void> {
   await requireSession();
   const amount = parseAmount(String(fd.get("amount") ?? ""));
   if (!amount) return;
-  await repayDebt(String(fd.get("id")), amount);
+  await repayDebt(String(fd.get("id")), amount, accountOf(fd.get("account")));
   revalidatePath("/moliya");
+  revalidatePath("/");
 }
 
 export async function limitAction(fd: FormData): Promise<void> {
@@ -68,30 +71,54 @@ export async function limitAction(fd: FormData): Promise<void> {
   revalidatePath("/moliya");
 }
 
-export async function openingBalanceAction(fd: FormData): Promise<void> {
+function signedAmount(raw: string): number | null {
+  const t = raw.trim();
+  if (!t) return null;
+  const neg = t.startsWith("-");
+  const v = parseAmount(t.replace("-", ""));
+  return v === null ? null : neg ? -v : v;
+}
+
+/** Haqiqiy naqd va karta qoldig'ini kiritish: bo'sh qoldirilgani o'zgarmaydi. */
+export async function balancesAction(fd: FormData): Promise<void> {
   await requireSession();
-  const raw = String(fd.get("amount") ?? "").trim();
-  const neg = raw.startsWith("-");
-  const v = parseAmount(raw.replace("-", ""));
-  if (v === null) return;
-  await setSetting("opening_balance", neg ? -v : v);
+  await correctBalances({ cash: signedAmount(String(fd.get("cash") ?? "")), card: signedAmount(String(fd.get("card") ?? "")) });
   revalidatePath("/moliya");
   revalidatePath("/");
 }
 
-export async function recurringAction(fd: FormData): Promise<void> {
-  await requireSession();
+function subFields(fd: FormData) {
   const title = String(fd.get("title") ?? "").trim();
   const amount = parseAmount(String(fd.get("amount") ?? ""));
   const day = Number(fd.get("day"));
-  if (!title || !amount || !(day >= 1 && day <= 31)) return;
-  await addRecurring(title, amount, day);
+  return title && amount && Number.isInteger(day) && day >= 1 && day <= 31 ? { title, amount, day } : null;
+}
+
+export async function subscriptionAddAction(fd: FormData): Promise<void> {
+  await requireSession();
+  const f = subFields(fd);
+  if (!f) return;
+  await addSubscription(f.title, f.amount, f.day);
   revalidatePath("/moliya");
 }
 
-export async function removeRecurringAction(fd: FormData): Promise<void> {
+export async function subscriptionUpdateAction(fd: FormData): Promise<void> {
   await requireSession();
-  await removeRecurring(String(fd.get("id")));
+  const f = subFields(fd);
+  if (!f) return;
+  await updateSubscription(String(fd.get("id")), { title: f.title, amount: f.amount, day_of_month: f.day });
+  revalidatePath("/moliya");
+}
+
+export async function subscriptionToggleAction(fd: FormData): Promise<void> {
+  await requireSession();
+  await updateSubscription(String(fd.get("id")), { active: String(fd.get("active")) === "true" });
+  revalidatePath("/moliya");
+}
+
+export async function subscriptionRemoveAction(fd: FormData): Promise<void> {
+  await requireSession();
+  await removeSubscription(String(fd.get("id")));
   revalidatePath("/moliya");
 }
 

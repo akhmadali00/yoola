@@ -22,6 +22,7 @@ const TOOL: Anthropic.Tool = {
             note: { type: ["string", "null"], description: "Qisqa izoh" },
             due: { type: ["string", "null"], description: "Qarz qaytarish sanasi YYYY-MM-DD, bo'lmasa null" },
             occurredOn: { type: ["string", "null"], description: "Aniq sana aytilgan bo'lsa YYYY-MM-DD, aks holda null (bugun)" },
+            account: { type: ["string", "null"], enum: ["cash", "card", null], description: "cash=naqd pul ('naqd', 'qo'lda', 'cash'), card=karta ('karta', 'kartadan', 'click', 'payme', 'terminal'). Aytilmagan bo'lsa null" },
           },
           required: ["kind", "amount"],
         },
@@ -41,6 +42,7 @@ export async function parseEntries(text: string, projects: string[], now = new D
     `Mavjud loyihalar: ${projects.length ? projects.join(", ") : "yo'q"}. Xabarda loyiha tilga olinsa, aynan shu ro'yxatdagi nomni yozing.`,
     "Summalarni so'mda butun son qilib yozing. Taxmin qilmang: summa aytilmagan bo'lsa, yozuv qo'shmang.",
     "Bitta xabarda bir nechta yozuv bo'lishi mumkin.",
+    "Pul naqdmi yoki kartadami aytilgan bo'lsa account maydonini to'ldiring, aytilmagan bo'lsa null qoldiring.",
     "Pul bilan bog'liq bo'lmagan xabar uchun entries bo'sh massiv bo'lsin.",
   ].join("\n");
 
@@ -66,5 +68,6 @@ export async function parseEntries(text: string, projects: string[], now = new D
       note: e.note ?? null,
       due: e.due ?? null,
       occurredOn: e.occurredOn ?? null,
+      account: e.account === "cash" || e.account === "card" ? e.account : null,
     }));
 }

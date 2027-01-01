@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { confirmAction, parseAction } from "@/app/(app)/moliya/actions";
-import { KIND_LABEL, type ParsedEntry } from "@/lib/types";
+import { ACCOUNT_LABEL, KIND_LABEL, type Account, type ParsedEntry } from "@/lib/types";
 import { fmtSom } from "@/lib/money";
 
 export function QuickEntry() {
@@ -15,7 +15,7 @@ export function QuickEntry() {
     const r = await parseAction(text);
     if (r.error) return setMsg({ t: r.error, bad: true });
     if (!r.entries.length) return setMsg({ t: "Pul bilan bog'liq yozuv topilmadi. Masalan: \"taksiga 25 ming\".", bad: true });
-    setEntries(r.entries);
+    setEntries(r.entries.map((e) => ({ ...e, account: e.account === "cash" ? "cash" : "card" })));
   });
 
   const confirm = () => start(async () => {
@@ -40,6 +40,12 @@ export function QuickEntry() {
               <div>
                 <span className="chip">Tushundim: {KIND_LABEL[e.kind]}</span>{" "}
                 <b className="num">{fmtSom(e.amount)}</b>
+                <div className="row" style={{ gap: 6, margin: "6px 0" }}>
+                  {(["card", "cash"] as Account[]).map((a) => (
+                    <button key={a} type="button" className={`chip ${e.account === a ? "" : "soft"}`} style={{ border: 0, cursor: "pointer" }}
+                      onClick={() => setEntries((cur) => (cur ?? []).map((x, j) => (j === i ? { ...x, account: a } : x)))}>{ACCOUNT_LABEL[a]}</button>
+                  ))}
+                </div>
                 <div className="mut">{[e.category, e.project && `Loyiha: ${e.project}`, e.party, e.due && `muddat ${e.due}`, e.note].filter(Boolean).join(" · ")}</div>
               </div>
             </div>

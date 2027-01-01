@@ -1,6 +1,6 @@
 import { db, must } from "./db";
 import { addDays, addMonths, startOfLocalDay, startOfLocalMonth, startOfLocalWeek, dayStartFromYmd } from "./tz";
-import type { DebtRow, ParsedEntry, TxType } from "./types";
+import type { Account, DebtRow, ParsedEntry, TxType } from "./types";
 
 const IN_TYPES: TxType[] = ["income", "loan_in", "repay_in"];
 
@@ -14,6 +14,22 @@ export async function setSetting(key: string, value: number): Promise<void> {
 
 export async function getBalance(): Promise<number> {
   return Number(must(await db().rpc("balance_total")) ?? 0);
+}
+
+export interface Balances { total: number; cash: number; card: number }
+
+export async function getBalances(): Promise<Balances> {
+  const rows = (must(await db().rpc("balance_by_account")) ?? []) as { account: Account; balance: number }[];
+  const cash = Number(rows.find((r) => r.account === "cash")?.balance ?? 0);
+  const card = Number(rows.find((r) => r.account === "card")?.balance ?? 0);
+  return { total: cash + card, cash, card };
+}
+
+/** Hozirgi haqiqiy naqd va karta qoldig'ini kiritganda boshlang'ich qoldiqlarni shunga moslaydi. */
+export async function correctBalances(target: { cash?: number | null; card?: number | null }): Promise<void> {
+  const now = await getBalances();
+  if (target.cash != null) await setSetting("opening_cash", (await getSetting("opening_cash")) + (target.cash - now.cash));
+  if (target.card != null) await setSetting("opening_card", (await getSetting("opening_card")) + (target.card - now.card));
 }
 
 export interface Flow { income: number; expense: number }
@@ -58,13 +74,17 @@ export async function getCategoryLimits() {
   return (must(await db().from("category_limits").select("category,monthly_limit")) ?? []) as { category: string; monthly_limit: number }[];
 }
 
-export async function getRecurring() {
-  return (must(await db().from("recurring_payments").select("id,title,amount,day_of_month,active").eq("active", true).order("day_of_month")) ?? []) as { id: string; title: string; amount: number; day_of_month: number }[];
+export interface Subscription { id: string; title: string; amount: number; day_of_month: number; active: boolean }
+
+export async function getSubscriptions(onlyActive = false): Promise<Subscription[]> {
+  let q = db().from("subscriptions").select("id,title,amount,day_of_month,active").order("day_of_month").order("title");
+  if (onlyActive) q = q.eq("active", true);
+  return ((must(await q) ?? []) as Subscription[]).map((r) => ({ ...r, amount: Number(r.amount) }));
 }
 
 export async function getRecent(limit = 12) {
-  const rows = must(await db().from("transactions").select("id,occurred_at,type,amount,category,note,source,projects(name)").order("occurred_at", { ascending: false }).limit(limit)) as unknown as {
-    id: string; occurred_at: string; type: TxType; amount: number; category: string | null; note: string | null; source: string; projects: { name: string } | null;
+  const rows = must(await db().from("transactions").select("id,occurred_at,type,amount,category,note,source,account,projects(name)").order("occurred_at", { ascending: false }).limit(limit)) as unknown as {
+    id: string; occurred_at: string; type: TxType; amount: number; category: string | null; note: string | null; source: string; account: Account; projects: { name: string } | null;
   }[] | null;
   return (rows ?? []).map((r) => ({ ...r, amount: Number(r.amount), project: r.projects?.name ?? null }));
 }
@@ -119,6 +139,7 @@ export async function saveEntry(e: ParsedEntry, source: "web" | "bot_text" | "bo
     project_id: projectId,
     debt_id: debtId,
     source,
+    account: e.account === "cash" ? "cash" : "card",
   }).select("id").single()) as { id: string };
   return { id: row.id, warning };
 }
@@ -145,7 +166,7 @@ export async function limitNotes(now = new Date()): Promise<string[]> {
 
 export { IN_TYPES };
 
-export async function repayDebt(debtId: string, amount: number): Promise<void> {
+export async function repayDebt(debtId: string, amount: number, account: Account = "card"): Promise<void> {
   const d = (await getDebts()).find((x) => x.id === debtId);
   if (!d) throw new Error("Qarz topilmadi");
   const left = d.principal - d.repaid;
@@ -156,6 +177,7 @@ export async function repayDebt(debtId: string, amount: number): Promise<void> {
     debt_id: d.id,
     note: d.party,
     source: "web",
+    account,
   }));
 }
 
@@ -164,12 +186,16 @@ export async function setCategoryLimit(category: string, limit: number): Promise
   else must(await db().from("category_limits").upsert({ category, monthly_limit: limit }));
 }
 
-export async function addRecurring(title: string, amount: number, day: number): Promise<void> {
-  must(await db().from("recurring_payments").insert({ title: title.trim(), amount, day_of_month: day }));
+export async function addSubscription(title: string, amount: number, day: number): Promise<void> {
+  must(await db().from("subscriptions").insert({ title: title.trim(), amount, day_of_month: day }));
 }
 
-export async function removeRecurring(id: string): Promise<void> {
-  must(await db().from("recurring_payments").delete().eq("id", id));
+export async function updateSubscription(id: string, patch: { title?: string; amount?: number; day_of_month?: number; active?: boolean }): Promise<void> {
+  must(await db().from("subscriptions").update(patch).eq("id", id));
+}
+
+export async function removeSubscription(id: string): Promise<void> {
+  must(await db().from("subscriptions").delete().eq("id", id));
 }
 
 /** Avvaldan mavjud qarz: qarz qatori yaratiladi, lekin balansga ta'sir qiladigan pul harakati yozilmaydi. */
