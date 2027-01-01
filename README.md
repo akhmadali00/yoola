@@ -1,43 +1,48 @@
 # Yoola
 
-Shaxsiy yordamchi: sayt + Telegram Mini App + Telegram bot. 1-bosqich: kirish (Telegram 2 bosqichli tasdiq bilan), Moliya, bot (matn va ovozli kiritish), kunlik hisobot.
+Shaxsiy yordamchi: sayt, Telegram Mini App va Telegram bot. 1-bosqich: kirish (Telegram tasdig'i bilan), Moliya, bot (matn va ovozli kiritish), kunlik hisobot.
 
-Texnologiyalar: Next.js (App Router, TypeScript), Supabase (faqat server tomondan), grammY, Vercel.
+## Ishga tushirish (terminal kerak emas)
 
-## Sozlash (barcha kalitlarni o'zingiz kiritasiz, chatga yubormang)
+**1. Supabase (ma'lumotlar bazasi).** Loyiha yaratilgan va jadvallar `supabase/migrations/0001_init.sql` orqali qo'shilgan bo'lishi kerak.
+Kerakli ikkita qiymat:
+- `SUPABASE_URL`: `https://<loyiha-id>.supabase.co`. Supabase > Project Settings > **General** da "Project ID" turadi.
+- `SUPABASE_SERVICE_ROLE_KEY`: Project Settings > **API Keys** > **Secret keys** > `default` qatoridagi ko'z belgisini bosing va nusxa oling (`sb_secret_...` bilan boshlanadi).
 
-1. **Supabase**: yangi loyiha oching. SQL Editor'da `supabase/migrations/0001_init.sql` faylini bir marta ishga tushiring. `Project Settings > API` dan `URL` va `service_role` kalitini oling.
-2. **Telegram bot**: @BotFather orqali bot yarating, tokenni oling. Botga `/id` yozsangiz, o'zingizning Telegram ID'ingizni aytadi (bot hali ishga tushmagan bo'lsa, 5-qadamdan keyin).
-3. **Kalitlar**: `cp .env.example .env.local` qiling va barcha qiymatlarni to'ldiring. Tasodifiy qatorlar uchun: `openssl rand -hex 32`.
-4. **Vercel**: reponi ulang va `.env.local` dagi barcha qiymatlarni Vercel > Settings > Environment Variables'ga kiriting (`APP_URL` Vercel manzilingiz bo'lsin). Deploy qiling.
-5. **Webhook**: `npm install`, so'ng `npm run set-webhook`. Bu botga webhook, buyruqlar va "Yoola" menyu tugmasini o'rnatadi.
-6. **Egasi**: `npm run create-owner`. Login va parolni terminalda kiritasiz (parol ekranda ko'rinmaydi). `TELEGRAM_OWNER_ID` ni avval to'ldirgan bo'lishingiz kerak.
+**2. Telegram bot.**
+- Telegram'da @BotFather'ni oching, `/newbot` yozing, nom va `...bot` bilan tugaydigan username bering. U sizga token beradi: `TELEGRAM_BOT_TOKEN`.
+- @userinfobot'ga `/start` yozing, u raqamli ID beradi: `TELEGRAM_OWNER_ID`.
 
-Shundan keyin saytga kiring. Birinchi kirishda Telegram'dan "Ha, bu men" tugmasini bosasiz, qurilma 30 kunga ishonchli bo'ladi.
+**3. API kalitlari.**
+- `ANTHROPIC_API_KEY`: console.anthropic.com > API Keys (Claude.ai obunasidan alohida, balans to'ldirish kerak).
+- `ELEVENLABS_API_KEY`: elevenlabs.io > Developers > API Keys.
+
+**4. Ikki maxfiy qator.** `SESSION_SECRET` va `CRON_SECRET`: har biriga 40 ta tasodifiy belgi yozing (klaviaturada bosib chiqing), ikkalasi har xil bo'lsin.
+
+**5. Vercel.** vercel.com > Add New > Project > `yoola` reposini tanlang > Import. "Environment Variables" bo'limiga `.env.example` dagi 8 ta o'zgaruvchini qo'shing (birinchi maydonga butun blokni joylashtirsangiz, Vercel o'zi ajratadi). Deploy bosing.
+
+Deploy tugaganda webhook, bot buyruqlari va menyu tugmasi avtomatik o'rnatiladi.
+
+**6. Login va parol.** Telegram'da botingizni oching > `/start` > "Yoola'ni ochish" tugmasi. Birinchi marta login va parol belgilaysiz (parolni keyin Sozlamalar > "Parolni almashtirish" dan o'zgartirish mumkin). Shundan keyin saytga brauzerdan kirasiz: yangi qurilmada botga "Ha, bu men" tasdig'i keladi.
 
 ## Xavfsizlik
 
-- Brauzer Supabase'ga to'g'ridan-to'g'ri murojaat qilmaydi. Barcha jadvallarda RLS yoqilgan, policy yo'q. Faqat server `service_role` kaliti bilan kiradi.
-- Sessiya imzolangan httpOnly cookie (30 kun). Parol bcrypt bilan saqlanadi.
+- Brauzer Supabase'ga murojaat qilmaydi. Barcha jadvallarda RLS yoqilgan, policy yo'q, faqat server kalit bilan kiradi.
+- Sessiya: imzolangan httpOnly cookie (30 kun). Parol bcrypt bilan saqlanadi.
 - Yangi qurilma: login + parol + Telegram tasdig'i. 15 daqiqada 5 ta xato urinishdan keyin bloklanadi.
-- Bot faqat egasining Telegram ID'siga javob beradi. Webhook maxfiy sarlavha bilan himoyalangan.
-- Mini App kirishi Telegram imzosi (initData HMAC) va egasining ID'si bo'yicha tekshiriladi.
+- Bot faqat `TELEGRAM_OWNER_ID` ga javob beradi. Webhook maxfiy sarlavha bilan himoyalangan.
+- Mini App kirishi Telegram imzosi va egasining ID'si bo'yicha tekshiriladi.
 
 ## Bot
 
-Matn yoki ovozli xabar yuboring: "taksiga 25 ming", "IMZO'dan 3 mln tushdi", "Azizga 500 ming qarz berdim". Bot tushunganini ko'rsatadi, siz "Tasdiqlash" bosasiz. Buyruqlar: `/balans`, `/qarz`.
+Matn yoki ovozli xabar yuboring: "taksiga 25 ming", "IMZO'dan 3 mln tushdi", "Azizga 500 ming qarz berdim". Bot tushunganini ko'rsatadi, "Tasdiqlash" bosasiz. Buyruqlar: `/balans`, `/qarz`. Kunlik hisobot taxminan 21:30, ertalabki xabar taxminan 08:00 (Toshkent). Vercel Hobby rejasida vaqt bir soat atrofida og'ishi mumkin.
 
-Kunlik hisobot 21:30 (Toshkent), ertalabki xabar 08:00. Vercel Cron `vercel.json` da (UTC bo'yicha). Cron so'rovlari `CRON_SECRET` bilan tasdiqlanadi.
-
-## Buyruqlar
+## Dasturchilar uchun
 
 ```
-npm run dev         # lokal ishga tushirish
+npm install
+npm run dev
 npm run typecheck
 npm test
-npm run build
 ```
-
-## Keyingi bosqichlar
-
-Sport, Maqsadlar, Ish, Vazifalar (eslatmalar bilan), Taqdimotlar (Claude orqali qo'shish).
+Lokal ishlatish uchun `.env.example` ni `.env.local` ga nusxalab to'ldiring.

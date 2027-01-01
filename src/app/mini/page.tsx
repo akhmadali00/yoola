@@ -12,7 +12,7 @@ export default function Mini() {
     if (!wa?.initData) return setMsg("Bu sahifa faqat Telegram ichida ochiladi.");
     wa.ready(); wa.expand();
     const r = await fetch("/api/auth/telegram", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ initData: wa.initData }) });
-    if (r.ok) location.href = "/";
+    if (r.ok) { const j = (await r.json()) as { needsOwner?: boolean }; location.href = j.needsOwner ? "/parol" : "/"; }
     else setMsg("Ruxsat yo'q.");
   }
 

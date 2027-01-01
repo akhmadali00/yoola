@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, SESSION_DAYS, miniAppCookieOptions, signSession, verifyTelegramInitData } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { db } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -12,5 +13,6 @@ export async function POST(req: Request) {
   const id = verifyTelegramInitData(body.initData, env("TELEGRAM_BOT_TOKEN"));
   if (id === null || id !== Number(env("TELEGRAM_OWNER_ID"))) return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 403 });
   (await cookies()).set(SESSION_COOKIE, await signSession(), miniAppCookieOptions(SESSION_DAYS));
-  return NextResponse.json({ status: "ok" });
+  const { count } = await db().from("owner").select("id", { count: "exact", head: true });
+  return NextResponse.json({ status: "ok", needsOwner: (count ?? 0) === 0 });
 }

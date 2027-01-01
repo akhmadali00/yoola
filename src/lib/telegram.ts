@@ -1,5 +1,5 @@
 import { Bot, InlineKeyboard } from "grammy";
-import { env, optionalEnv } from "./env";
+import { appUrl, derivedSecret, env } from "./env";
 import { db, must } from "./db";
 import { parseEntries } from "./ai";
 import { transcribe } from "./stt";
@@ -55,7 +55,7 @@ export function getBot(): Bot {
 
   b.command("start", (ctx) =>
     ctx.reply("Salom, men Yoola. Xarajat yoki daromadni matn yoki ovozli xabar bilan yozing, men tushunib, tasdiqlash uchun ko'rsataman.\n\n/balans, /qarz buyruqlari ham bor.", {
-      reply_markup: { inline_keyboard: [[{ text: "Yoola'ni ochish", web_app: { url: `${env("APP_URL")}/mini` } }]] },
+      reply_markup: { inline_keyboard: [[{ text: "Yoola'ni ochish", web_app: { url: `${appUrl()}/mini` } }]] },
     }),
   );
 
@@ -126,6 +126,5 @@ export function getBot(): Bot {
 }
 
 export function webhookSecretOk(header: string | null): boolean {
-  const s = optionalEnv("TELEGRAM_WEBHOOK_SECRET");
-  return !!s && header === s;
+  return !!header && !!process.env.SESSION_SECRET && header === derivedSecret("telegram-webhook");
 }

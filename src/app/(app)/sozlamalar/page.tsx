@@ -34,7 +34,7 @@ export default async function Sozlamalar() {
           </tbody>
         </table>
       </div>
-      <div className="card"><LogoutButton /></div>
+      <div className="card row"><a href="/parol" className="btn ghost">Parolni almashtirish</a><LogoutButton /></div>
     </div>
   );
 }

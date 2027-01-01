@@ -23,6 +23,10 @@ export async function POST(req: Request) {
 
   const owner = must(await db().from("owner").select("login,password_hash").eq("login", body.login.trim()).maybeSingle()) as { login: string; password_hash: string } | null;
   const ok = await bcrypt.compare(body.password, owner?.password_hash ?? DUMMY_HASH);
+  if (!owner) {
+    const { count: n } = await db().from("owner").select("id", { count: "exact", head: true });
+    if (!n) return NextResponse.json({ error: "Login hali belgilanmagan. Telegram'da botni oching, Yoola tugmasini bosing va login/parol belgilang." }, { status: 409 });
+  }
   if (!owner || !ok) {
     await db().from("login_attempts").insert({ ip });
     return NextResponse.json({ error: "Login yoki parol noto'g'ri" }, { status: 401 });

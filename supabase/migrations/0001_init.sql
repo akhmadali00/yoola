@@ -182,3 +182,9 @@ revoke execute on function flow_by_bucket(timestamptz, timestamptz, text) from p
 revoke execute on function expense_by_category(timestamptz, timestamptz) from public, anon, authenticated;
 revoke execute on function project_totals(timestamptz, timestamptz) from public, anon, authenticated;
 revoke execute on function debts_with_remaining() from public, anon, authenticated;
+
+grant execute on function balance_total() to service_role;
+grant execute on function flow_by_bucket(timestamptz, timestamptz, text) to service_role;
+grant execute on function expense_by_category(timestamptz, timestamptz) to service_role;
+grant execute on function project_totals(timestamptz, timestamptz) to service_role;
+grant execute on function debts_with_remaining() to service_role;
