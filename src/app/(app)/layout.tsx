@@ -13,11 +13,16 @@ function hint(msg: string): string {
   return "Noma'lum xato.";
 }
 
+// Muvaffaqiyatli tekshiruv 60 soniya eslab qolinadi: har sahifa ochilganda bazaga qo'shimcha murojaat qilinmasin
+let okUntil = 0;
+
 async function checkDb(): Promise<string | null> {
+  if (Date.now() < okUntil) return null;
   const kp = keyProblem(process.env.SUPABASE_SERVICE_ROLE_KEY);
   if (kp) return `KALIT: ${kp}`;
   try {
     const { error } = await db().from("owner").select("id", { head: true, count: "exact" });
+    if (!error) okUntil = Date.now() + 60_000;
     return error ? error.message : null;
   } catch (e) {
     return e instanceof Error ? e.message : String(e);

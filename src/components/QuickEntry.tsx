@@ -28,10 +28,9 @@ export function QuickEntry() {
   return (
     <div className="card">
       <h2>Tez kiritish</h2>
-      <p className="mut">Oddiy gap bilan yozing: &quot;IMZO&apos;dan 3 mln tushdi&quot;, &quot;taksiga 25 ming&quot;.</p>
       <div className="row" style={{ marginTop: 12 }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Masalan: tushlikka 45 ming" onKeyDown={(e) => e.key === "Enter" && text.trim() && !pending && understand()} />
-        <button className="btn" onClick={understand} disabled={pending || !text.trim()}>Tushunish</button>
+        <button className="btn" onClick={understand} disabled={pending || !text.trim()}>Qo&apos;shish</button>
       </div>
       {entries && (
         <div className="stack" style={{ marginTop: 14 }}>

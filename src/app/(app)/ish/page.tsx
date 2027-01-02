@@ -1,12 +1,14 @@
 import { PostForm, ProjectAddForm, ShootForm } from "@/components/WorkForms";
 import { getProjectTotals } from "@/lib/finance";
 import { fmt } from "@/lib/money";
+import { daysSince, newFollowers, progressPct, videosMade, viewsGained } from "@/lib/projectrules";
 import { localYmd } from "@/lib/taskrules";
 import { shortDate } from "@/lib/tz";
 import { POST_STATUS, PROJECT_KINDS, getPosts, getProjectsFull, getShoots, type PostStatus } from "@/lib/work";
-import { postDeleteAction, postStatusAction, projectUpdateAction, shootDeleteAction } from "./actions";
+import { postDeleteAction, postStatusAction, projectDeleteAction, projectUpdateAction, shootDeleteAction, syncNowAction } from "./actions";
 
 const dateLabel = (ymd: string) => shortDate(new Date(`${ymd}T07:00:00Z`));
+const signed = (n: number) => `${n >= 0 ? "+" : "−"}${fmt(Math.abs(n))}`;
 
 export default async function Ish() {
   const today = localYmd(new Date());
@@ -15,43 +17,76 @@ export default async function Ish() {
   const names = new Map(projects.map((p) => [p.id, p.name]));
   const sum = (f: (p: (typeof projects)[number]) => number) => projects.reduce((a, p) => a + f(p), 0);
   const list = projects.map((p) => ({ id: p.id, name: p.name }));
+  const num = (name: string, label: string, v: number | string) => <label><span className="label">{label}</span><input name={name} inputMode="numeric" defaultValue={v} /></label>;
 
   return (
     <div className="stack">
-      <h1>Ish</h1>
+      <div className="row between"><h1>Ish</h1>
+        <form action={syncNowAction}><button className="btn ghost sm">Hozir yangilash</button></form>
+      </div>
       <div className="grid g4">
         <div className="card hero"><div className="label mut">Loyihalar</div><div className="big num">{projects.length}</div></div>
-        <div className="card"><div className="label">Yangi obunachilar</div><div className="big num" style={{ fontSize: 28 }}>{fmt(sum((p) => p.new_followers))}</div></div>
-        <div className="card"><div className="label">Videolar</div><div className="big num" style={{ fontSize: 28 }}>{fmt(sum((p) => p.videos))}</div></div>
-        <div className="card"><div className="label">Ko&apos;rishlar</div><div className="big num" style={{ fontSize: 28 }}>{fmt(sum((p) => p.views))}</div></div>
+        <div className="card"><div className="label">Yangi obunachilar</div><div className="big num" style={{ fontSize: 28 }}>{signed(sum((p) => newFollowers(p)))}</div></div>
+        <div className="card"><div className="label">Tayyor videolar</div><div className="big num" style={{ fontSize: 28 }}>{fmt(sum((p) => videosMade(p)))}</div></div>
+        <div className="card"><div className="label">Yangi ko&apos;rishlar</div><div className="big num" style={{ fontSize: 28 }}>{fmt(sum((p) => viewsGained(p)))}</div></div>
       </div>
 
       <div className="grid g2" style={{ alignItems: "start" }}>
         {projects.map((p) => {
           const t = totalOf.get(p.id);
           const profit = (t?.income ?? 0) - (t?.expense ?? 0);
+          const pct = progressPct(p);
+          const days = daysSince(p.start_date, today);
           return (
             <div key={p.id} className="card stack" style={{ gap: 12 }}>
               <div className="row between"><h2>{p.name}</h2><span className="chip soft">{PROJECT_KINDS[p.kind as keyof typeof PROJECT_KINDS] ?? p.kind}</span></div>
-              <div><div className="row between"><span className="label">Ish jarayoni</span><b className="num">{p.work_pct}%</b></div><div className="bar" style={{ marginTop: 6 }}><i style={{ width: `${p.work_pct}%` }} /></div></div>
+              <div className="mut" style={{ fontSize: 13 }}>
+                {[p.start_date ? `Boshlangan: ${dateLabel(p.start_date)}${days !== null ? ` (${days} kun)` : ""}` : "Boshlanish sanasi kiritilmagan", p.ig_handle && `Instagram @${p.ig_handle}`, p.yt_handle && `YouTube @${p.yt_handle}`].filter(Boolean).join(" · ")}
+              </div>
+              <div>
+                <div className="row between"><span className="label">{p.target_videos > 0 ? `Progress: ${videosMade(p)} / ${p.target_videos} video` : "Ish jarayoni"}</span><b className="num">{pct}%</b></div>
+                <div className="bar" style={{ marginTop: 6 }}><i style={{ width: `${pct}%` }} /></div>
+              </div>
+              <div className="grid g3" style={{ gap: 8 }}>
+                <div className="tile"><div className="label">Yangi obunachi</div><b className="num">{signed(newFollowers(p))}</b><div className="mut" style={{ fontSize: 12 }}>jami {fmt(p.followers)}</div></div>
+                <div className="tile"><div className="label">Videolar</div><b className="num">{fmt(videosMade(p))}</b><div className="mut" style={{ fontSize: 12 }}>jami {fmt(p.videos)}</div></div>
+                <div className="tile"><div className="label">Ko&apos;rishlar</div><b className="num">{fmt(viewsGained(p))}</b><div className="mut" style={{ fontSize: 12 }}>jami {fmt(p.views)}</div></div>
+              </div>
               <div className="tile row between"><span className="label">Shu oy foyda</span><b className={`num ${profit >= 0 ? "in" : "err"}`}>{profit >= 0 ? "+" : "−"}{fmt(Math.abs(profit))}</b></div>
-              <form action={projectUpdateAction} className="stack" style={{ gap: 8 }}>
-                <input type="hidden" name="id" value={p.id} />
-                <input name="platforms" defaultValue={p.platforms} placeholder="Platformalar" />
-                <div className="grid g3" style={{ gap: 8 }}>
-                  <label><span className="label">Jarayon %</span><input name="work_pct" type="number" min={0} max={100} defaultValue={p.work_pct} /></label>
-                  <label><span className="label">Yangi obunachi</span><input name="new_followers" inputMode="numeric" defaultValue={p.new_followers} /></label>
-                  <label><span className="label">Videolar</span><input name="videos" inputMode="numeric" defaultValue={p.videos} /></label>
-                  <label><span className="label">Ko&apos;rishlar</span><input name="views" inputMode="numeric" defaultValue={p.views} /></label>
-                  <label><span className="label">Zaxira kontent</span><input name="reserve" inputMode="numeric" defaultValue={p.reserve} /></label>
+              {(p.ig_handle || p.yt_handle) && (
+                <div className="mut" style={{ fontSize: 12 }}>
+                  {p.synced_at ? `Oxirgi yangilanish: ${dateLabel(localYmd(new Date(p.synced_at)))}. ` : "Hali avtomatik yangilanmagan. "}{p.sync_note}
                 </div>
-                <input name="ads_note" defaultValue={p.ads_note} placeholder="Reklama izohi" />
-                <button className="btn ghost sm" style={{ alignSelf: "flex-start" }}>Saqlash</button>
-              </form>
+              )}
+              {p.ads_note && <div className="mut" style={{ fontSize: 13 }}>Reklama: {p.ads_note}</div>}
+              <details>
+                <summary className="btn ghost sm" style={{ display: "inline-block", listStyle: "none" }}>Tahrirlash</summary>
+                <form action={projectUpdateAction} className="stack" style={{ gap: 8, marginTop: 10 }}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <div className="grid g2" style={{ gap: 8 }}>
+                    <label><span className="label">Boshlangan sana</span><input name="start_date" type="date" defaultValue={p.start_date ?? ""} /></label>
+                    {num("target_videos", "Reja: videolar soni", p.target_videos)}
+                    <label><span className="label">Instagram akkaunti</span><input name="ig_handle" defaultValue={p.ig_handle} placeholder="@akkaunt" /></label>
+                    <label><span className="label">YouTube kanali</span><input name="yt_handle" defaultValue={p.yt_handle} placeholder="@kanal" /></label>
+                    {num("start_followers", "Boshida obunachi", p.start_followers)}
+                    {num("start_videos", "Boshida videolar", p.start_videos)}
+                    {num("start_views", "Boshida ko'rishlar", p.start_views)}
+                    {num("work_pct", "Qo'lda progress % (reja yo'q bo'lsa)", p.work_pct)}
+                    {num("followers", "Hozirgi obunachi", p.followers)}
+                    {num("videos", "Hozirgi videolar", p.videos)}
+                    {num("views", "Hozirgi ko'rishlar", p.views)}
+                    {num("reserve", "Zaxira kontent", p.reserve)}
+                  </div>
+                  <input name="ads_note" defaultValue={p.ads_note} placeholder="Reklama izohi" />
+                  <div className="mut" style={{ fontSize: 12 }}>Akkaunt nomi kiritilsa va kalitlar ulangan bo&apos;lsa, &quot;hozirgi&quot; qiymatlar har kuni o&apos;zi yangilanadi.</div>
+                  <button className="btn acc sm" style={{ alignSelf: "flex-start" }}>Saqlash</button>
+                </form>
+                <form action={projectDeleteAction} style={{ marginTop: 8 }}><input type="hidden" name="id" value={p.id} /><button className="btn ghost sm">Loyihani o&apos;chirish</button></form>
+              </details>
             </div>
           );
         })}
-        <div className="card"><h2 style={{ marginBottom: 12 }}>Yangi loyiha</h2><ProjectAddForm /></div>
+        <div className="card"><h2 style={{ marginBottom: 12 }}>Yangi loyiha</h2><ProjectAddForm today={today} /></div>
       </div>
 
       <div className="grid g2" style={{ alignItems: "start" }}>

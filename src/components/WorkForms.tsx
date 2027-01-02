@@ -5,14 +5,22 @@ import { postAddAction, projectAddAction, shootAddAction } from "@/app/(app)/ish
 type P = { id: string; name: string }[];
 const Msg = ({ s }: { s: { ok: boolean; message?: string } | null }) => (s ? <span className={s.ok ? "ok" : "err"} style={{ flexBasis: "100%" }}>{s.message}</span> : null);
 
-export function ProjectAddForm() {
+export function ProjectAddForm({ today }: { today: string }) {
   const [s, a, pending] = useActionState(projectAddAction, null);
   return (
-    <form action={a} className="inline">
+    <form action={a} className="stack" style={{ gap: 10 }}>
       <input name="name" placeholder="Mijoz yoki loyiha nomi" required />
       <select name="kind" defaultValue="performance"><option value="performance">Performance</option><option value="brand">Shaxsiy brend</option></select>
-      <input name="platforms" placeholder="Platformalar (Instagram, Meta Ads)" />
-      <button className="btn acc sm" disabled={pending}>Qo&apos;shish</button><Msg s={s} />
+      <label><span className="label">Loyiha boshlangan sana</span><input name="start_date" type="date" defaultValue={today} /></label>
+      <div className="grid g2" style={{ gap: 8 }}>
+        <label><span className="label">Instagram akkaunti</span><input name="ig_handle" placeholder="@hadid.uzb" /></label>
+        <label><span className="label">YouTube kanali</span><input name="yt_handle" placeholder="@hadiduzb" /></label>
+        <label><span className="label">Boshida obunachilar soni</span><input name="start_followers" inputMode="numeric" placeholder="0" /></label>
+        <label><span className="label">Hozirgacha joylangan videolar</span><input name="start_videos" inputMode="numeric" placeholder="0" /></label>
+        <label><span className="label">Boshida jami ko&apos;rishlar</span><input name="start_views" inputMode="numeric" placeholder="0" /></label>
+        <label><span className="label">Reja: nechta video tayyorlash</span><input name="target_videos" inputMode="numeric" placeholder="masalan 30" /></label>
+      </div>
+      <div className="row"><button className="btn acc" disabled={pending}>Loyihani qo&apos;shish</button>{s && <span className={s.ok ? "ok" : "err"}>{s.message}</span>}</div>
     </form>
   );
 }

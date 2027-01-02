@@ -1,7 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
-import { addPost, addProject, addShoot, deletePost, deleteShoot, setPostStatus, updateProject, POST_STATUS, type PostStatus } from "@/lib/work";
+import { cleanHandle } from "@/lib/projectrules";
+import { syncProjects } from "@/lib/projectsync";
+import { addPost, addProject, addShoot, deletePost, deleteProject, deleteShoot, setPostStatus, updateProject, POST_STATUS, type PostStatus } from "@/lib/work";
 import { localYmd } from "@/lib/taskrules";
 import type { ActionResult } from "../moliya/actions";
 
@@ -13,12 +15,20 @@ const int = (v: FormDataEntryValue | null, max = 1e12): number => {
 };
 const refresh = () => { revalidatePath("/ish"); revalidatePath("/"); };
 
+const date = (v: FormDataEntryValue | null): string | null => (YMD.test(String(v ?? "")) ? String(v) : null);
+
 export async function projectAddAction(_p: ActionResult | null, fd: FormData): Promise<ActionResult> {
   await requireSession();
   const name = String(fd.get("name") ?? "").trim();
   if (!name) return { ok: false, message: "Nomini kiriting" };
   try {
-    await addProject(name, String(fd.get("kind")) === "brand" ? "brand" : "performance", String(fd.get("platforms") ?? ""));
+    await addProject({
+      name, kind: String(fd.get("kind")) === "brand" ? "brand" : "performance",
+      start_date: date(fd.get("start_date")) ?? localYmd(new Date()),
+      ig_handle: cleanHandle(String(fd.get("ig_handle") ?? "")), yt_handle: cleanHandle(String(fd.get("yt_handle") ?? "")),
+      start_followers: int(fd.get("start_followers"), 1e9), start_videos: int(fd.get("start_videos"), 1e6),
+      start_views: int(fd.get("start_views")), target_videos: int(fd.get("target_videos"), 1e6),
+    });
   } catch {
     return { ok: false, message: "Bu nomli loyiha bor" };
   }
@@ -28,15 +38,28 @@ export async function projectAddAction(_p: ActionResult | null, fd: FormData): P
 
 export async function projectUpdateAction(fd: FormData): Promise<void> {
   await requireSession();
+  const ig = cleanHandle(String(fd.get("ig_handle") ?? ""));
+  const yt = cleanHandle(String(fd.get("yt_handle") ?? ""));
   await updateProject(String(fd.get("id")), {
-    platforms: String(fd.get("platforms") ?? "").trim(),
-    work_pct: int(fd.get("work_pct"), 100),
-    ads_note: String(fd.get("ads_note") ?? "").trim(),
-    new_followers: int(fd.get("new_followers"), 1e9),
-    videos: int(fd.get("videos"), 1e6),
-    views: int(fd.get("views")),
-    reserve: int(fd.get("reserve"), 1e6),
+    start_date: date(fd.get("start_date")),
+    ig_handle: ig, yt_handle: yt, platforms: [ig && "Instagram", yt && "YouTube"].filter(Boolean).join(", "),
+    start_followers: int(fd.get("start_followers"), 1e9), start_videos: int(fd.get("start_videos"), 1e6), start_views: int(fd.get("start_views")),
+    target_videos: int(fd.get("target_videos"), 1e6), work_pct: int(fd.get("work_pct"), 100),
+    followers: int(fd.get("followers"), 1e9), videos: int(fd.get("videos"), 1e6), views: int(fd.get("views")),
+    reserve: int(fd.get("reserve"), 1e6), ads_note: String(fd.get("ads_note") ?? "").trim(),
   });
+  refresh();
+}
+
+export async function syncNowAction(): Promise<void> {
+  await requireSession();
+  await syncProjects();
+  refresh();
+}
+
+export async function projectDeleteAction(fd: FormData): Promise<void> {
+  await requireSession();
+  await deleteProject(String(fd.get("id")));
   refresh();
 }
 

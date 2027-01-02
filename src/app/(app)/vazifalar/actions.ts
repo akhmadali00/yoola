@@ -16,8 +16,8 @@ export async function taskAddAction(_prev: ActionResult | null, fd: FormData): P
   const date = String(fd.get("date") ?? "");
   const time = String(fd.get("time") ?? "");
   if (time && !HHMM.test(time)) return { ok: false, message: "Vaqt noto'g'ri (masalan 14:30)" };
-  const reminders = fd.getAll("rem").map(Number).filter((m) => [1440, 120, 60, 30, 10].includes(m));
-  if (reminders.length && !time) return { ok: false, message: "Eslatma uchun vaqtni kiriting" };
+  // Vaqt kiritilmagan bo'lsa eslatma yo'q (formada standart belgilangan, xato emas)
+  const reminders = time ? fd.getAll("rem").map(Number).filter((m) => [1440, 120, 60, 30, 10].includes(m)) : [];
   const repeat = String(fd.get("repeat"));
   await addTask({
     title,
