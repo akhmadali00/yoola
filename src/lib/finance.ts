@@ -49,6 +49,13 @@ export async function getPeriodStats(now = new Date()) {
   return { day, week, month };
 }
 
+export interface DayTx { id: string; occurred_at: string; type: TxType; amount: number; category: string | null; note: string | null }
+export async function getDayTransactions(now = new Date()): Promise<DayTx[]> {
+  const from = startOfLocalDay(now);
+  const rows = (must(await db().from("transactions").select("id,occurred_at,type,amount,category,note").gte("occurred_at", from.toISOString()).lt("occurred_at", addDays(from, 1).toISOString()).order("occurred_at")) ?? []) as DayTx[];
+  return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
+}
+
 export async function getCategoryBreakdown(now = new Date()) {
   const from = startOfLocalMonth(now);
   const rows = must(await db().rpc("expense_by_category", { _from: from.toISOString(), _to: addMonths(from, 1).toISOString() })) as { category: string; total: number }[] | null;

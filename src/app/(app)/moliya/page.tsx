@@ -120,35 +120,29 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
       </div>
 
       <div className="card">
-        <div className="row between">
+        <div className="debt-head">
           <h2>Qarzlar</h2>
-          <div className="tabs">
+          <div className="tabs full">
             <Link href="/moliya?debt=borrowed" className={tab === "borrowed" ? "on" : ""}>Men qarzdorman · {fmt(sum("borrowed"))}</Link>
             <Link href="/moliya?debt=lent" className={tab === "lent" ? "on" : ""}>Menga qarzdor · {fmt(sum("lent"))}</Link>
           </div>
         </div>
-        <table style={{ marginTop: 10 }}>
-          <thead><tr><th>Kim</th><th className="r">Qoldiq</th><th>Muddat</th><th>{tab === "borrowed" ? "To'lash" : "Qaytarildi"}</th><th /></tr></thead>
-          <tbody>
-            {shown.length === 0 && <tr><td colSpan={4} className="mut">Ochiq qarz yo&apos;q</td></tr>}
-            {shown.map((d) => (
-              <tr key={d.id}>
-                <td><b>{d.party}</b></td>
-                <td className="r num">{fmt(d.principal - d.repaid)}</td>
-                <td>{d.due_date ?? "-"}</td>
-                <td>
-                  <form action={repayAction} className="inline" style={{ flexWrap: "nowrap" }}>
-                    <input type="hidden" name="id" value={d.id} />
-                    <input name="amount" placeholder="Summa" style={{ minWidth: 90 }} required />
-                    <select name="account" defaultValue="card" aria-label="Hisob" style={{ minWidth: 86 }}><option value="card">Karta</option><option value="cash">Naqd</option></select>
-                    <button className="btn ghost sm">OK</button>
-                  </form>
-                </td>
-                <td className="r"><form action={deleteDebtAction}><input type="hidden" name="id" value={d.id} /><button className="btn ghost sm" aria-label="Qarzni o'chirish" title="Qarz qatorini o'chirish">×</button></form></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="stack" style={{ gap: 10, marginTop: 12 }}>
+          {shown.length === 0 && <span className="mut">Ochiq qarz yo&apos;q</span>}
+          {shown.map((d) => (
+            <div key={d.id} className="tile debt">
+              <div className="debt-who"><b>{d.party}</b><div className="mut" style={{ fontSize: 13 }}>{d.due_date ? `Muddat: ${d.due_date}` : "Muddatsiz"}</div></div>
+              <b className="debt-amount num">{fmt(d.principal - d.repaid)}</b>
+              <form action={deleteDebtAction} className="debt-del"><input type="hidden" name="id" value={d.id} /><button className="btn ghost sm" aria-label="Qarzni o'chirish" title="Qarz qatorini o'chirish">×</button></form>
+              <form action={repayAction} className="debt-repay">
+                <input type="hidden" name="id" value={d.id} />
+                <input name="amount" placeholder={tab === "borrowed" ? "To'lash summasi" : "Qaytarilgan summa"} inputMode="numeric" required />
+                <select name="account" defaultValue="card" aria-label="Hisob"><option value="card">Karta</option><option value="cash">Naqd</option></select>
+                <button className="btn acc sm">OK</button>
+              </form>
+            </div>
+          ))}
+        </div>
         <DebtForm dir={tab} />
       </div>
 
@@ -159,8 +153,15 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
             <span className="mut num">Oyiga: <b>{fmt(subsTotal)}</b> so&apos;m</span>
           </div>
           <p className="mut" style={{ marginTop: 2 }}>To&apos;lovga 3, 2 va 1 kun qolganda hamda to&apos;lov kuni Telegram&apos;da eslatma keladi.</p>
+          {(() => {
+            const next = subs.filter((x) => x.active).map((x) => ({ x, nd: nextDue(x.day_of_month) })).sort((p, q) => p.nd.daysLeft - q.nd.daysLeft)[0];
+            return next ? <div className="tile row between" style={{ marginTop: 10 }}><span className="mut">Keyingisi: <b style={{ color: "var(--ink)" }}>{next.x.title}</b> · {next.nd.daysLeft === 0 ? "bugun" : `${next.nd.daysLeft} kun qoldi`}</span><b className="num">{fmt(next.x.amount)}</b></div> : null;
+          })()}
+          <SubscriptionAddForm />
+          {subs.length > 0 && (
+            <details className="collapse">
+              <summary><span>Barcha obunalar ({subs.length})</span><svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m1.5 1.5 4.5 4.5 4.5-4.5" /></svg></summary>
           <div className="stack" style={{ marginTop: 10, gap: 10 }}>
-            {subs.length === 0 && <span className="mut">Hali obuna yo&apos;q</span>}
             {subs.map((r) => {
               const nd = nextDue(r.day_of_month);
               return (
@@ -184,7 +185,8 @@ export default async function Moliya({ searchParams }: { searchParams: Promise<{
               );
             })}
           </div>
-          <SubscriptionAddForm />
+          </details>
+          )}
         </div>
 
         <div className="card">

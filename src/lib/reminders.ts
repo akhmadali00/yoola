@@ -2,8 +2,10 @@ import { InlineKeyboard } from "grammy";
 import { db, must } from "./db";
 import { getTasks } from "./tasks";
 import { getPosts, getShoots } from "./work";
-import { addDaysYmd, dueReminders, isDoneOn, localYmd, minutesLabel, occursOn, shownDate, taskEvents, type EventLike } from "./taskrules";
-import { sendToOwner } from "./telegram";
+import { addDaysYmd, dueReminders, instantOf, localYmd, minutesLabel, taskEvents, type EventLike } from "./taskrules";
+import { checkinData } from "./digest";
+import { checkinMessage, reminderMessage } from "./messages";
+import { sendHtml } from "./telegram";
 import { shortDate } from "./tz";
 
 export async function allEvents(now: Date): Promise<EventLike[]> {
@@ -21,13 +23,16 @@ export async function allEvents(now: Date): Promise<EventLike[]> {
   return events;
 }
 
-/** Vaqti kelgan eslatmalarni Telegramga yuboradi. Har daqiqada chaqiriladi, takror yubormaydi. */
+/** Kun davomida xarajatlar yozilganini so'rash vaqtlari (Toshkent). Kechki hisobot 21:30 da alohida keladi. */
+export const CHECKIN_SLOTS = ["11:00", "14:00", "17:00", "19:30"] as const;
+
+/** Vaqti kelgan eslatmalarni va xarajat tekshiruvlarini Telegramga yuboradi. Har daqiqada chaqiriladi, takror yubormaydi. */
 export async function runReminders(now = new Date()): Promise<number> {
   const events = await allEvents(now);
-  if (!events.length) return 0;
   const since = new Date(now.getTime() - 3 * 86400000).toISOString();
   const sentRows = (must(await db().from("reminders_sent").select("key").gte("sent_at", since)) ?? []) as { key: string }[];
-  const due = dueReminders(events, now, new Set(sentRows.map((r) => r.key)));
+  const sent = new Set(sentRows.map((r) => r.key));
+  const due = dueReminders(events, now, sent);
   let n = 0;
   for (const r of due) {
     const ins = await db().from("reminders_sent").insert({ key: r.key });
@@ -36,40 +41,32 @@ export async function runReminders(now = new Date()): Promise<number> {
     const when = e.date === localYmd(now) ? e.time : `${shortDate(new Date(`${e.date}T07:00:00Z`))}, ${e.time}`;
     const left = Math.max(1, Math.round((r.at.getTime() - now.getTime()) / 60000));
     const shown = Math.abs(left - r.minutes) <= 2 ? r.minutes : left; // kech qolgan bo'lsa haqiqiy qolgan vaqtni yozamiz
-    const lines = [`${e.label}: ${e.title}`, `${when}, ${minutesLabel(shown)} qoldi`];
-    if (e.place) lines.push(`Joy: ${e.place}`);
-    const kb = e.source === "task" ? new InlineKeyboard().text("Bajarildi", `td:${e.id}:${e.date}`) : undefined;
+    const kb = e.source === "task" ? new InlineKeyboard().text("✅ Bajarildi", `td:${e.id}:${e.date}`) : undefined;
     try {
-      await sendToOwner(lines.join("\n"), kb ? { reply_markup: kb } : undefined);
+      await sendHtml(reminderMessage({ label: e.label, title: e.title, when: when ?? "", left: minutesLabel(shown), place: e.place }), kb ? { reply_markup: kb } : undefined);
       n++;
     } catch (err) {
       await db().from("reminders_sent").delete().eq("key", r.key); // yuborilmadi: keyingi daqiqada qayta uriniladi
       console.error("eslatma yuborilmadi", err instanceof Error ? err.message : err);
     }
   }
+
+  // Xarajat tekshiruvi: slot vaqti kelgan bo'lsa (15 daqiqa ichida) va hali yuborilmagan bo'lsa
+  const today = localYmd(now);
+  for (const slot of CHECKIN_SLOTS) {
+    const at = instantOf(today, slot);
+    const key = `checkin:${today}:${slot}`;
+    if (!at || now.getTime() < at.getTime() || now.getTime() - at.getTime() > 15 * 60000 || sent.has(key)) continue;
+    const ins = await db().from("reminders_sent").insert({ key });
+    if (ins.error) continue;
+    try {
+      await sendHtml(checkinMessage(await checkinData(now, slot)), { reply_markup: new InlineKeyboard().text("✅ Hammasi yozilgan", "ci:ok") });
+      n++;
+    } catch (err) {
+      await db().from("reminders_sent").delete().eq("key", key);
+      console.error("tekshiruv yuborilmadi", err instanceof Error ? err.message : err);
+    }
+  }
   if (now.getUTCMinutes() === 0) await db().from("reminders_sent").delete().lt("sent_at", new Date(now.getTime() - 7 * 86400000).toISOString());
   return n;
 }
-
-/** Ertalabki xabar uchun bugungi reja */
-export async function agendaLines(now: Date): Promise<string[]> {
-  const today = localYmd(now);
-  const [tasks, posts, shoots] = await Promise.all([getTasks(), getPosts(today), getShoots(today)]);
-  const lines: string[] = [];
-  const open = tasks
-    .filter((t) => occursOn(t, today) && !isDoneOn(t, today))
-    .sort((a, b) => (a.due_time ?? "99").localeCompare(b.due_time ?? "99"));
-  const overdue = tasks.filter((t) => t.repeat === "once" && !t.done_at && t.due_date < today);
-  if (open.length || overdue.length) {
-    lines.push("", "Bugungi vazifalar:");
-    for (const t of overdue) lines.push(`  ${t.title} (muddati o'tgan: ${shortDate(new Date(`${t.due_date}T07:00:00Z`))})`);
-    for (const t of open) lines.push(`  ${t.due_time ?? "--:--"} ${t.title}${t.place ? `, ${t.place}` : ""}`);
-  }
-  const sh = shoots.filter((s) => s.shoot_date === today);
-  if (sh.length) lines.push("", "Syomkalar:", ...sh.map((s) => `  ${s.shoot_time ?? "--:--"} ${s.topic}${s.place ? `, ${s.place}` : ""}`));
-  const ps = posts.filter((p) => p.post_date === today && p.status !== "posted");
-  if (ps.length) lines.push("", "Bugungi postlar:", ...ps.map((p) => `  ${p.post_time ?? "--:--"} ${p.channel}: ${p.title}`));
-  return lines;
-}
-
-export { shownDate };

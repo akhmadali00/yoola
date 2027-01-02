@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { ThemeToggle } from "./ThemeToggle";
 
 const ITEMS = [
   { href: "/", label: "Bugun" },
@@ -38,6 +39,7 @@ export function Topbar() {
       <nav className="nav">
         {ITEMS.map((i) => <Link key={i.href} href={i.href} className={active(path, i.href) ? "on" : ""}>{i.label}</Link>)}
       </nav>
+      <ThemeToggle />
       <Link href="/sozlamalar" className="avatar" aria-label="Sozlamalar">S</Link>
     </header>
   );

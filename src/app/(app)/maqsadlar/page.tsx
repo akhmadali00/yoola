@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FilterSelect } from "@/components/FilterSelect";
 import { GoalForm } from "@/components/GoalForm";
 import { GOAL_CATEGORIES, getGoals, goalPct, monthlyNeed } from "@/lib/goals";
 import { fmt } from "@/lib/money";
@@ -29,10 +30,11 @@ export default async function Maqsadlar({ searchParams }: { searchParams: Promis
       </div>
       <div className="grid g2" style={{ alignItems: "start" }}>
         <div className="card stack" style={{ gap: 12 }}>
-          <div className="tabs" style={{ alignSelf: "flex-start", flexWrap: "wrap" }}>
+          <div className="tabs only-desktop" style={{ alignSelf: "flex-start", flexWrap: "wrap" }}>
             <Link href="/maqsadlar" className={c === "" ? "on" : ""}>Hammasi</Link>
             {GOAL_CATEGORIES.map((k) => <Link key={k} href={`/maqsadlar?c=${k}`} className={c === k ? "on" : ""}>{k}</Link>)}
           </div>
+          <FilterSelect base="/maqsadlar" param="c" value={c} options={[["", "Hammasi"], ...GOAL_CATEGORIES.map((k): [string, string] => [k, k])]} />
           {goals.length === 0 && <p className="mut">Maqsad yo&apos;q. O&apos;ngdagi shakldan qo&apos;shing.</p>}
           {goals.map((g) => {
             const pct = goalPct(g);

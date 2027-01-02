@@ -10,6 +10,9 @@ import { addTask, deleteTask, getTasks, setTaskDone } from "./tasks";
 import { addWorkout, deleteWorkout } from "./sport";
 import { groupOf, isDoneOn, localYmd, minutesLabel, occursOn, shownDate } from "./taskrules";
 import { shortDate } from "./tz";
+import { bar, entryCard, esc, num, som, taskCard, workoutCard, dayLabel } from "./messages";
+
+const H = { parse_mode: "HTML" as const };
 
 let bot: Bot | null = null;
 
@@ -21,41 +24,29 @@ export async function sendToOwner(text: string, extra?: Parameters<Bot["api"]["s
   return getBot().api.sendMessage(ownerId(), text, extra);
 }
 
+export async function sendHtml(text: string, extra?: Parameters<Bot["api"]["sendMessage"]>[2]) {
+  return sendToOwner(text, { parse_mode: "HTML", link_preview_options: { is_disabled: true }, ...extra });
+}
+
 function describe(e: ParsedEntry): string {
-  const lines = [`${KIND_LABEL[e.kind]}${e.existingDebt ? " (eski qarz)" : ""}: ${fmtSom(e.amount)}`];
-  lines.push(e.existingDebt ? "Balansga ta'sir qilmaydi" : `Hisob: ${ACCOUNT_LABEL[e.account === "cash" ? "cash" : "card"]}`);
-  if (e.category) lines.push(`Turkum: ${e.category}`);
-  if (e.project) lines.push(`Loyiha: ${e.project}`);
-  if (e.party) lines.push(`Kim bilan: ${e.party}`);
-  if (e.due) lines.push(`Muddat: ${e.due}`);
-  if (e.note) lines.push(`Izoh: ${e.note}`);
-  if (e.occurredOn) lines.push(`Sana: ${e.occurredOn}`);
-  return lines.join("\n");
+  return entryCard({ kind: e.kind, kindLabel: KIND_LABEL[e.kind], amount: e.amount, existingDebt: e.existingDebt, accountLabel: ACCOUNT_LABEL[e.account === "cash" ? "cash" : "card"], category: e.category, project: e.project, party: e.party, due: e.due, note: e.note, occurredOn: e.occurredOn });
 }
 
 function pendingKeyboard(id: string, e: ParsedEntry): InlineKeyboard {
-  const kb = new InlineKeyboard().text("Tasdiqlash", `ok:${id}`).text("Bekor qilish", `no:${id}`);
+  const kb = new InlineKeyboard().text("✅ Tasdiqlash", `ok:${id}`).text("✖️ Bekor qilish", `no:${id}`);
   if (e.existingDebt) return kb;
-  return kb.row().text(e.account === "cash" ? "Kartadan deb o'zgartirish" : "Naqd deb o'zgartirish", `ac:${id}`);
+  return kb.row().text(e.account === "cash" ? "💳 Kartadan deb o'zgartirish" : "💵 Naqd deb o'zgartirish", `ac:${id}`);
 }
 
-const KIND_TASK = { task: "Vazifa", meeting: "Uchrashuv", visit: "Joyga borish" } as const;
-const REPEAT_LABEL = { once: "Bir marta", daily: "Har kuni", every_other_day: "Kunora" } as const;
+const REPEAT_LABEL = { once: null, daily: "Har kuni", every_other_day: "Kunora" } as const;
+const dl = (ymd: string) => shortDate(new Date(`${ymd}T07:00:00Z`));
 
 function describeTask(t: ParsedTask): string {
-  const lines = [`${KIND_TASK[t.kind]}: ${t.title}`, `Sana: ${shortDate(new Date(`${t.date}T07:00:00Z`))}${t.time ? `, ${t.time}` : ""}`];
-  if (t.place) lines.push(`Joy: ${t.place}`);
-  if (t.repeat !== "once") lines.push(`Takrorlanishi: ${REPEAT_LABEL[t.repeat]}`);
-  if (t.reminders.length) lines.push(`Eslatma: ${t.reminders.map(minutesLabel).join(", ")} oldin`);
-  return lines.join("\n");
+  return taskCard({ kind: t.kind, title: t.title, dateLabel: dl(t.date), time: t.time, place: t.place, repeatLabel: REPEAT_LABEL[t.repeat], reminders: t.reminders.map(minutesLabel) });
 }
 
 function describeWorkout(w: ParsedWorkout): string {
-  const lines = [`Mashg'ulot: ${w.place === "gym" ? "Zalda" : "Uyda"}`];
-  if (w.title) lines.push(`Nima: ${w.title}`);
-  if (w.minutes) lines.push(`Davomiyligi: ${w.minutes} daqiqa`);
-  lines.push(`Sana: ${shortDate(new Date(`${w.date}T07:00:00Z`))}`);
-  return lines.join("\n");
+  return workoutCard({ place: w.place, title: w.title, minutes: w.minutes, dateLabel: dl(w.date) });
 }
 
 type Source = "bot_text" | "bot_voice";
@@ -65,23 +56,23 @@ async function handleText(ctx: { reply: (t: string, o?: object) => Promise<unkno
   const projects = (await getProjects()).map((p) => p.name);
   const parsed = await parseMessage(text, projects);
   if (!parsed.entries.length && !parsed.tasks.length && !parsed.workouts.length) {
-    await ctx.reply("Tushunmadim. Masalan: \"taksiga 25 ming\", \"ertaga 14:00 da Meros bilan uchrashuv\" yoki \"bugun zalda 1 soat ko'krak mashqi qildim\".");
+    await ctx.reply("🤔 Tushunmadim. Masalan:\n<code>taksiga 25 ming</code>\n<code>ertaga 14:00 da Meros bilan uchrashuv</code>\n<code>bugun zalda 1 soat ko'krak mashqi qildim</code>", H);
     return;
   }
   const save = async (payload: Pending) => (must(await db().from("pending_actions").insert({ payload }).select("id").single()) as { id: string }).id;
-  const ask = (id: string) => new InlineKeyboard().text("Tasdiqlash", `ok:${id}`).text("Bekor qilish", `no:${id}`);
+  const ask = (id: string) => new InlineKeyboard().text("✅ Tasdiqlash", `ok:${id}`).text("✖️ Bekor qilish", `no:${id}`);
   for (const raw of parsed.entries) {
     const e: ParsedEntry = { ...raw, account: raw.account === "cash" ? "cash" : "card" };
     const id = await save({ entry: e, source });
-    await ctx.reply(`Tushundim:\n${describe(e)}`, { reply_markup: pendingKeyboard(id, e) });
+    await ctx.reply(`🧠 <b>Tushundim</b>\n\n${describe(e)}`, { ...H, reply_markup: pendingKeyboard(id, e) });
   }
   for (const task of parsed.tasks) {
     const id = await save({ task, source });
-    await ctx.reply(`Tushundim:\n${describeTask(task)}`, { reply_markup: ask(id) });
+    await ctx.reply(`🧠 <b>Tushundim</b>\n\n${describeTask(task)}`, { ...H, reply_markup: ask(id) });
   }
   for (const workout of parsed.workouts) {
     const id = await save({ workout, source });
-    await ctx.reply(`Tushundim:\n${describeWorkout(workout)}`, { reply_markup: ask(id) });
+    await ctx.reply(`🧠 <b>Tushundim</b>\n\n${describeWorkout(workout)}`, { ...H, reply_markup: ask(id) });
   }
 }
 
@@ -92,14 +83,15 @@ async function tasksSummary(): Promise<string> {
     .map((t) => ({ t, date: shownDate(t, today) }))
     .filter(({ t, date }) => !isDoneOn(t, date) && groupOf(date, today) !== "later")
     .sort((a, b) => a.date.localeCompare(b.date) || (a.t.due_time ?? "99").localeCompare(b.t.due_time ?? "99"));
-  if (!open.length) return "Bugun va ertaga uchun ochiq vazifa yo'q.";
-  const names = { overdue: "Muddati o'tgan", today: "Bugun", tomorrow: "Ertaga", later: "" } as const;
-  const lines: string[] = [];
+  if (!open.length) return "🌿 Bugun va ertaga uchun ochiq vazifa yo'q.";
+  const names = { overdue: "⚠️ Muddati o'tgan", today: "📅 Bugun", tomorrow: "🗓 Ertaga", later: "" } as const;
+  const icon = { task: "▫️", meeting: "🤝", visit: "📍" } as const;
+  const lines: string[] = ["📋 <b>Vazifalar</b>"];
   let prev = "";
   for (const { t, date } of open) {
     const g = groupOf(date, today);
-    if (g !== prev) { lines.push(`${lines.length ? "\n" : ""}${names[g]}:`); prev = g; }
-    lines.push(`  ${t.due_time ?? "--:--"} ${t.title}${t.place ? `, ${t.place}` : ""}`);
+    if (g !== prev) { lines.push("", `<b>${names[g]}</b>`); prev = g; }
+    lines.push(` ${icon[t.kind]} ${t.due_time ? `<code>${t.due_time}</code> ` : ""}${esc(t.title)}${t.place ? ` · ${esc(t.place)}` : ""}`);
   }
   return lines.join("\n");
 }
@@ -116,28 +108,29 @@ export function getBot(): Bot {
   });
 
   b.command("start", (ctx) =>
-    ctx.reply("Salom, men Yoola. Yozing yoki ayting: pul yozuvi, vazifa yoki uchrashuv (eslatma bilan), sport mashg'uloti.\n\n/balans, /qarz, /vazifalar buyruqlari ham bor.", {
+    ctx.reply("👋 <b>Salom, men Yoola.</b>\n\nYozing yoki ovoz yuboring:\n 💸 <code>taksiga 25 ming</code>\n 🤝 <code>ertaga 14:00 da uchrashuv, 1 soat oldin eslat</code>\n 🏋️ <code>bugun zalda 1 soat mashq qildim</code>\n\nBuyruqlar: /balans · /qarz · /vazifalar", {
+      ...H,
       reply_markup: { inline_keyboard: [[{ text: "Yoola'ni ochish", web_app: { url: `${appUrl()}/mini` } }]] },
     }),
   );
 
   b.command("balans", async (ctx) => {
     const b = await getBalances();
-    return ctx.reply(`Umumiy balans: ${fmtSom(b.total)}\nNaqd: ${fmtSom(b.cash)}\nKarta: ${fmtSom(b.card)}`);
+    return ctx.reply(`💰 <b>Umumiy balans:</b> ${som(b.total)}\n   💳 Karta: ${som(b.card)}\n   💵 Naqd: ${som(b.cash)}`, H);
   });
 
-  b.command("vazifalar", async (ctx) => ctx.reply(await tasksSummary()));
+  b.command("vazifalar", async (ctx) => ctx.reply(await tasksSummary(), H));
 
   b.command("qarz", async (ctx) => {
     const open = (await getDebts()).filter((d) => d.principal - d.repaid > 0);
-    if (!open.length) return ctx.reply("Ochiq qarzlar yo'q.");
+    if (!open.length) return ctx.reply("🌿 Ochiq qarzlar yo'q.");
     const mine = open.filter((d) => d.direction === "borrowed");
     const theirs = open.filter((d) => d.direction === "lent");
-    const line = (d: (typeof open)[number]) => `  ${d.party}: ${fmt(d.principal - d.repaid)}${d.due_date ? ` (muddat ${d.due_date})` : ""}`;
-    const parts: string[] = [];
-    if (mine.length) parts.push("Men qarzdorman:\n" + mine.map(line).join("\n"));
-    if (theirs.length) parts.push("Menga qarzdor:\n" + theirs.map(line).join("\n"));
-    return ctx.reply(parts.join("\n\n"));
+    const line = (d: (typeof open)[number]) => ` ▫️ ${esc(d.party)}: <b>${num(d.principal - d.repaid)}</b>${d.due_date ? ` · muddat ${esc(d.due_date)}` : ""}`;
+    const parts: string[] = ["🤝 <b>Qarzlar</b>"];
+    if (mine.length) parts.push("", "📤 <b>Men qarzdorman:</b>", ...mine.map(line), `   Jami: <b>${som(mine.reduce((a, d) => a + d.principal - d.repaid, 0))}</b>`);
+    if (theirs.length) parts.push("", "📥 <b>Menga qarzdor:</b>", ...theirs.map(line), `   Jami: <b>${som(theirs.reduce((a, d) => a + d.principal - d.repaid, 0))}</b>`);
+    return ctx.reply(parts.join("\n"), H);
   });
 
   b.on("message:text", async (ctx) => {
@@ -146,13 +139,13 @@ export function getBot(): Bot {
   });
 
   b.on("message:voice", async (ctx) => {
-    await ctx.reply("Ovozni tinglayapman...");
+    await ctx.reply("🎧 Ovozni tinglayapman...");
     const file = await ctx.getFile();
     const res = await fetch(`https://api.telegram.org/file/bot${env("TELEGRAM_BOT_TOKEN")}/${file.file_path}`);
     const audio = new Uint8Array(await res.arrayBuffer());
     const text = await transcribe(audio);
-    if (!text) return void ctx.reply("Ovozni tushuna olmadim, qayta yuboring yoki yozib bering.");
-    await ctx.reply(`Eshitdim: "${text}"`);
+    if (!text) return void ctx.reply("🤷 Ovozni tushuna olmadim, qayta yuboring yoki yozib bering.");
+    await ctx.reply(`🎙 <i>${esc(text)}</i>`, H);
     await handleText(ctx, text, "bot_voice");
   });
 
@@ -162,37 +155,38 @@ export function getBot(): Bot {
     if (!row) return void ctx.answerCallbackQuery({ text: "Bu amal eskirgan" });
     must(await db().from("pending_actions").delete().eq("id", id));
     if (action === "no") {
-      await ctx.editMessageText("Bekor qilindi.");
+      await ctx.editMessageText("✖️ Bekor qilindi.");
       return void ctx.answerCallbackQuery();
     }
     const p = row.payload;
     if (p.task) {
       const taskId = await addTask({ title: p.task.title, kind: p.task.kind, place: p.task.place, due_date: p.task.date, due_time: p.task.time, repeat: p.task.repeat, category: p.task.category, reminders: p.task.reminders });
-      await ctx.editMessageText(`Saqlandi.\n${describeTask(p.task)}`, { reply_markup: new InlineKeyboard().text("O'chirish", `dt:${taskId}`) });
+      await ctx.editMessageText(`✅ <b>Saqlandi</b>\n\n${describeTask(p.task)}`, { ...H, reply_markup: new InlineKeyboard().text("🗑 O'chirish", `dt:${taskId}`) });
       return void ctx.answerCallbackQuery();
     }
     if (p.workout) {
       const wid = await addWorkout({ done_on: p.workout.date, place: p.workout.place, title: p.workout.title, minutes: p.workout.minutes }, p.source);
-      await ctx.editMessageText(`Saqlandi.\n${describeWorkout(p.workout)}`, { reply_markup: new InlineKeyboard().text("O'chirish", `dw:${wid}`) });
+      await ctx.editMessageText(`✅ <b>Saqlandi</b>\n\n${describeWorkout(p.workout)}`, { ...H, reply_markup: new InlineKeyboard().text("🗑 O'chirish", `dw:${wid}`) });
       return void ctx.answerCallbackQuery();
     }
     if (!p.entry) return void ctx.answerCallbackQuery();
     const { id: txId, warning, debtOnly } = await saveEntry(p.entry, p.source);
     const notes = await limitNotes();
-    const kb = new InlineKeyboard().text("O'chirish", `${debtOnly ? "dd" : "del"}:${txId}`);
-    await ctx.editMessageText(`Saqlandi.\n${describe(p.entry)}${warning ? `\n\n${warning}` : ""}${notes.length ? `\n\n${notes.join("\n")}` : ""}`, { reply_markup: kb });
+    const kb = new InlineKeyboard().text("🗑 O'chirish", `${debtOnly ? "dd" : "del"}:${txId}`);
+    const extra = [warning, ...notes].filter(Boolean).map((x) => `⚠️ ${esc(String(x))}`);
+    await ctx.editMessageText(`✅ <b>Saqlandi</b>\n\n${describe(p.entry)}${extra.length ? `\n\n${extra.join("\n")}` : ""}`, { ...H, reply_markup: kb });
     await ctx.answerCallbackQuery();
   });
 
   b.callbackQuery(/^dt:(.+)$/, async (ctx) => {
     await deleteTask(ctx.match[1]);
-    await ctx.editMessageText("Vazifa o'chirildi.");
+    await ctx.editMessageText("🗑 Vazifa o'chirildi.");
     await ctx.answerCallbackQuery();
   });
 
   b.callbackQuery(/^dw:(.+)$/, async (ctx) => {
     await deleteWorkout(ctx.match[1]);
-    await ctx.editMessageText("Mashg'ulot o'chirildi.");
+    await ctx.editMessageText("🗑 Mashg'ulot o'chirildi.");
     await ctx.answerCallbackQuery();
   });
 
@@ -200,7 +194,7 @@ export function getBot(): Bot {
   b.callbackQuery(/^td:([^:]+):(\d{4}-\d{2}-\d{2})$/, async (ctx) => {
     await setTaskDone(ctx.match[1], true, ctx.match[2]);
     const old = ctx.callbackQuery.message && "text" in ctx.callbackQuery.message ? ctx.callbackQuery.message.text : "";
-    await ctx.editMessageText(`Bajarildi.\n${old ?? ""}`);
+    await ctx.editMessageText(`✅ Bajarildi\n${esc(old ?? "")}`, H);
     await ctx.answerCallbackQuery({ text: "Bajarildi deb belgilandi" });
   });
 
@@ -211,19 +205,26 @@ export function getBot(): Bot {
     if (!row || !row.payload.entry) return void ctx.answerCallbackQuery({ text: "Bu amal eskirgan" });
     const entry: ParsedEntry = { ...row.payload.entry, account: row.payload.entry.account === "cash" ? "card" : "cash" };
     must(await db().from("pending_actions").update({ payload: { ...row.payload, entry } }).eq("id", id));
-    await ctx.editMessageText(`Tushundim:\n${describe(entry)}`, { reply_markup: pendingKeyboard(id, entry) });
+    await ctx.editMessageText(`🧠 <b>Tushundim</b>\n\n${describe(entry)}`, { ...H, reply_markup: pendingKeyboard(id, entry) });
     await ctx.answerCallbackQuery();
   });
 
   b.callbackQuery(/^dd:(.+)$/, async (ctx) => {
     await deleteDebt(ctx.match[1]);
-    await ctx.editMessageText("Qarz o'chirildi.");
+    await ctx.editMessageText("🗑 Qarz o'chirildi.");
     await ctx.answerCallbackQuery();
   });
 
   b.callbackQuery(/^del:(.+)$/, async (ctx) => {
     await deleteTransaction(ctx.match[1]);
-    await ctx.editMessageText("Yozuv o'chirildi.");
+    await ctx.editMessageText("🗑 Yozuv o'chirildi.");
+    await ctx.answerCallbackQuery();
+  });
+
+  // Xarajat tekshiruvidagi "Hammasi yozilgan" tugmasi
+  b.callbackQuery("ci:ok", async (ctx) => {
+    const old = ctx.callbackQuery.message && "text" in ctx.callbackQuery.message ? ctx.callbackQuery.message.text : "";
+    await ctx.editMessageText(`${esc(old ?? "")}\n\n👍 Yaxshi, hammasi yozilgan.`, H);
     await ctx.answerCallbackQuery();
   });
 

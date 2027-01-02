@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FilterSelect } from "@/components/FilterSelect";
 import { TaskForm } from "@/components/TaskForm";
 import { TaskItem } from "@/components/TaskItem";
 import { getTasks, type Task } from "@/lib/tasks";
@@ -36,9 +37,10 @@ export default async function Vazifalar({ searchParams }: { searchParams: Promis
       </div>
       <div className="grid g2" style={{ alignItems: "start" }}>
         <div className="card stack" style={{ gap: 12 }}>
-          <div className="tabs" style={{ alignSelf: "flex-start", flexWrap: "wrap" }}>
+          <div className="tabs only-desktop" style={{ alignSelf: "flex-start", flexWrap: "wrap" }}>
             {FILTERS.map(([v, l]) => <Link key={v} href={v ? `/vazifalar?f=${v}` : "/vazifalar"} className={f === v ? "on" : ""}>{l}</Link>)}
           </div>
+          <FilterSelect base="/vazifalar" param="f" value={f} options={FILTERS.map(([v, l]) => [v, l])} />
           {groups.length === 0 && <p className="mut">Vazifa yo&apos;q. Yangisini qo&apos;shing yoki botga yozing.</p>}
           {groups.map(({ g, items }) => (
             <div key={g} className="stack" style={{ gap: 8 }}>

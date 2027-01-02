@@ -1,12 +1,19 @@
 :root {
+  color-scheme: light;
   --bg: #E6E7E4; --card: #FFFFFF; --tile: #F1F2EF; --ink: #111311; --mut: #63675F; --line: #E2E4DF;
   --acc: #B7F06B; --peach: #D5F3A4; --cream: #EAF8CF; --rose: #FFD3C2; --ok: #1E7A3A; --bar: #3C8F1F;
-  --inv: #1B3A14; --invt: #FFFFFF; --blk: #173012; --warn: #B4540A; --bad: #B3261E;
+  --inv: #1B3A14; --invt: #FFFFFF; --blk: #173012; --warn: #B4540A; --bad: #B3261E; --chev: %2363675F;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0F120E; --card: #181C16; --tile: #232820; --ink: #F1F3EE; --mut: #9CA394; --line: #313829;
+  --ok: #7BD88F; --bar: #B7F06B; --inv: #B7F06B; --invt: #10210C; --blk: #0A0F08; --warn: #F2A65A; --bad: #FF8A80; --chev: %239CA394;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #0F120E; --card: #181C16; --tile: #232820; --ink: #F1F3EE; --mut: #9CA394; --line: #313829;
-    --ok: #7BD88F; --bar: #B7F06B; --inv: #B7F06B; --invt: #10210C; --blk: #0A0F08; --warn: #F2A65A; --bad: #FF8A80;
+    --ok: #7BD88F; --bar: #B7F06B; --inv: #B7F06B; --invt: #10210C; --blk: #0A0F08; --warn: #F2A65A; --bad: #FF8A80; --chev: %239CA394;
   }
 }
 * { box-sizing: border-box; }
@@ -138,3 +145,46 @@ tbody tr:hover { background: color-mix(in srgb, var(--tile) 55%, transparent); }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 summary { cursor: pointer; } summary::-webkit-details-marker { display: none; }
+
+:root[data-theme="dark"] select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%239CA394' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%239CA394' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E"); } }
+.theme-toggle { width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer; background: var(--tile); color: var(--ink); display: grid; place-items: center; flex: none; padding: 0; }
+.theme-toggle svg { width: 20px; height: 20px; transition: transform .35s cubic-bezier(.2,.7,.2,1); }
+.theme-toggle:hover { transform: scale(1.08); }
+.theme-toggle:hover svg { transform: rotate(25deg); }
+.theme-toggle:active { transform: scale(.92); }
+.theme-toggle .moon { display: none; }
+:root[data-theme="dark"] .theme-toggle .sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .moon { display: block; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .theme-toggle .sun { display: none; } :root:not([data-theme="light"]) .theme-toggle .moon { display: block; } }
+body { transition: background-color .25s ease, color .25s ease; }
+.topbar .theme-toggle { margin-left: auto; }
+
+/* ===== Moslashuvchan qismlar ===== */
+.only-mobile { display: none; }
+.debt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.debt { display: grid; grid-template-columns: minmax(0, 1.3fr) auto auto minmax(260px, 2fr); grid-template-areas: "who amount del repay"; align-items: center; gap: 10px 14px; }
+.debt-who { grid-area: who; min-width: 0; overflow-wrap: anywhere; }
+.debt-amount { grid-area: amount; text-align: right; font-size: 17px; }
+.debt-del { grid-area: del; }
+.debt-repay { grid-area: repay; display: flex; gap: 8px; min-width: 0; }
+.debt-repay input { flex: 1 1 90px; min-width: 0; }
+.debt-repay select { flex: 0 0 96px; min-width: 0; }
+.debt-repay .btn { flex: none; }
+details.collapse { margin-top: 12px; }
+details.collapse > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; border-radius: 16px; background: var(--tile); font-weight: 700; cursor: pointer; transition: background-color .2s ease, transform .16s ease; }
+details.collapse > summary:hover { background: color-mix(in srgb, var(--tile) 85%, var(--ink) 6%); }
+details.collapse > summary:active { transform: scale(.985); }
+details.collapse > summary svg { transition: transform .25s ease; }
+details.collapse[open] > summary svg { transform: rotate(180deg); }
+details.collapse[open] > .stack { animation: rise .3s ease both; }
+@media (max-width: 860px) {
+  .only-desktop { display: none !important; }
+  .only-mobile { display: block; }
+  .tabs.full { display: flex; width: 100%; }
+  .tabs.full a { flex: 1; text-align: center; padding: 8px 6px; font-size: 13px; }
+  .debt { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "who amount del" "repay repay repay"; }
+  .debt-repay input { flex-basis: 70px; }
+  .card { overflow-x: auto; }
+  .card table { min-width: 0; }
+}
